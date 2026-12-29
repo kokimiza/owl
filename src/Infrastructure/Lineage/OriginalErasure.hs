@@ -395,41 +395,41 @@ recordPeerReceipt desk lineage chronicle peer hello =
             named <- recordAttachmentsNamed lineage
             case named of
                 Left _ -> pure (Left ErasureAttachmentStoreFailure)
-                Right local ->
+                Right local -> do
                     let
                         active =
                             any
                                 (\member -> memberPeer member == peer && memberRevokedAt member == Nothing)
                                 (findAllMembers (bookMembership (chronicled chronicle)))
                         complete = Map.keysSet local == attachmentsHere greeting
-                    in if not active
+                    if not active
                         then pure (Right False)
                         else do
                             state <- loadOriginalErasure desk lineage chronicle
-                            let marker = case state of
-                                    Right verified | complete -> checkpointOf verified
+                            let marker = case (complete, state) of
+                                    (True, Right verified) -> checkpointOf verified
                                     _ -> BS.replicate 72 0
-                            case peerReceiptLabel peer of
-                                Nothing -> pure (Left ErasureAttachmentMalformed)
-                                Just label -> case (deskBook desk, deskPeer desk) of
-                                    (Id book, Id localPeer) ->
-                                        writeCredential (deskStore desk) book localPeer label (BA.convert marker) >>= \case
-                                            Left _ -> pure (Left ErasureKeyUnavailable)
-                                            Right () ->
-                                                if complete && either (const False) (const True) state
-                                                    then do
-                                                        current <- either (const Nothing) Just <$> pure state
-                                                        case current of
-                                                            Nothing -> pure (Right False)
-                                                            Just verified ->
-                                                                allPeersHaveSeals desk chronicle verified >>= \case
-                                                                    False -> pure (Right True)
-                                                                    True ->
-                                                                        initializeErasureCheckpoint desk verified >>= \case
-                                                                            Left failure -> pure (Left failure)
-                                                                            Right () -> pure (Right True)
-                                                    else pure (Right False)
-
+                            case peer of
+                                Id remote ->
+                                    case deskBook desk of
+                                        Id book ->
+                                            writeCredential
+                                                (deskStore desk)
+                                                book
+                                                remote
+                                                (receiptLabel remote)
+                                                (BA.convert marker)
+                                                >>= \case
+                                                    Left _ -> pure (Left ErasureKeyUnavailable)
+                                                    Right () -> case (complete, state) of
+                                                        (True, Right verified) ->
+                                                            allPeersHaveSeals desk chronicle verified >>= \case
+                                                                False -> pure (Right True)
+                                                                True ->
+                                                                    initializeErasureCheckpoint desk verified >>= \case
+                                                                        Left failure -> pure (Left failure)
+                                                                        Right () -> pure (Right True)
+                                                        _ -> pure (Right False)
 
 allPeersHaveSeals :: Desk -> Chronicle -> OriginalErasureState -> IO Bool
 allPeersHaveSeals desk chronicle state =
@@ -448,9 +448,6 @@ allPeersHaveSeals desk chronicle state =
                     Right (Just raw) -> pure (BA.convert raw == expected)
                     _ -> pure False
 
-
-peerReceiptLabel :: PeerId -> Maybe String
-peerReceiptLabel (Id peer) = Just (receiptLabel peer)
 
 
 receiptLabel :: UUID.UUID -> String
