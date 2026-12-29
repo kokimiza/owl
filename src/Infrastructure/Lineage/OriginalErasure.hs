@@ -18,6 +18,7 @@ module Infrastructure.Lineage.OriginalErasure
     )
 where
 
+import Control.Monad (filterM)
 import Crypto.Error (maybeCryptoError)
 import Data.Bits ((.|.), shiftL)
 import Data.Aeson (Value, object, (.:), (.=))
