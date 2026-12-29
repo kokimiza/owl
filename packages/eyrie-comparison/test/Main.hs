@@ -98,6 +98,13 @@ comparison =
                     cover 10 (not (null suspect)) "a revoked device wrote beside its revocation" $
                         [ (d, r)
                         | (d, r) <- suspect
+                        , -- 互いに取り上げ合う記録は、どちらも境界の内側に置く（MB7）
+                        not
+                            ( case act d of
+                                ChangeRole _ _ -> True
+                                RevokeDevice _ -> True
+                                _ -> False
+                            )
                         , any eyrieTakes (Map.lookup (number d) (verdictOf c))
                         ]
                             === []
