@@ -98,7 +98,8 @@ isOriginalRedacted e state =
     OriginalErasure.evidenceIsErased e (bookOriginalErasure state)
         || any
             ( \evidence ->
-                let artifact = Evidence.artifactId (Evidence.originalArtifact evidence)
+                let
+                    artifact = Evidence.artifactId (Evidence.originalArtifact evidence)
                 in
                     Redaction.isRedacted artifact (bookRedactions state)
                         || OriginalErasure.originalIsErased e artifact (bookOriginalErasure state)

@@ -1828,15 +1828,20 @@ instance Stored Redaction.RedactedValue
 
 instance Stored Redaction.RedactionEvent
 
+
 instance Stored OriginalErasure.OriginalErasureSealBody
+
 
 instance Stored OriginalErasure.OriginalErasureAttestation
 
+
 instance Stored OriginalErasure.OriginalErasureSeal
+
 
 instance Stored OriginalErasure.OriginalLocationAttestation
 
+
 instance Stored OriginalErasure.OriginalLocationErased
 
-instance Stored OriginalErasure.OriginalErasurePayload
 
+instance Stored OriginalErasure.OriginalErasurePayload

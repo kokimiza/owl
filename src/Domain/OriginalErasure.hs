@@ -47,7 +47,8 @@ import Domain.Shared.Id (Id, Kind (KArtifact, KBook, KEvidence, KLocation, KTx))
 import Domain.Storage.Location (LocationId)
 
 
-data OriginalErasureSealBody = OriginalErasureSealBody { sealId :: OriginalErasureSealDigest
+data OriginalErasureSealBody = OriginalErasureSealBody {
+    sealId :: OriginalErasureSealDigest
     , sealSequence :: Word64
     , sealBook :: Id 'KBook
     , sealEvidence :: Id 'KEvidence
@@ -60,27 +61,31 @@ data OriginalErasureSealBody = OriginalErasureSealBody { sealId :: OriginalErasu
     deriving stock (Data, Eq, Generic, Show)
 
 
-data OriginalErasureAttestation = OriginalErasureAttestation { erasureAttestedBy :: PeerId
+data OriginalErasureAttestation = OriginalErasureAttestation {
+    erasureAttestedBy :: PeerId
     , erasureAttestedEpoch :: Epoch
     , erasureAttestedAt :: UTCTime
     }
     deriving stock (Data, Eq, Generic, Ord, Show)
 
 
-data OriginalErasureSeal = OriginalErasureSeal { erasureSealBody :: OriginalErasureSealBody
+data OriginalErasureSeal = OriginalErasureSeal {
+    erasureSealBody :: OriginalErasureSealBody
     , erasureSealAttestation :: OriginalErasureAttestation
     }
     deriving stock (Data, Eq, Generic, Show)
 
 
-data OriginalLocationErased = OriginalLocationErased { erasedSealId :: OriginalErasureSealDigest
+data OriginalLocationErased = OriginalLocationErased {
+    erasedSealId :: OriginalErasureSealDigest
     , erasedLocation :: LocationId
     , erasedAttestation :: OriginalLocationAttestation
     }
     deriving stock (Data, Eq, Generic, Show)
 
 
-data OriginalLocationAttestation = OriginalLocationAttestation { locationErasedBy :: PeerId
+data OriginalLocationAttestation = OriginalLocationAttestation {
+    locationErasedBy :: PeerId
     , locationErasedEpoch :: Epoch
     , locationErasedAt :: UTCTime
     }
@@ -98,7 +103,8 @@ data OriginalErasureTrust = ErasureVerified | ErasureUnconfirmed
     deriving stock (Data, Eq, Generic, Show)
 
 
-data OriginalErasureState = OriginalErasureState { erasureTrust :: OriginalErasureTrust
+data OriginalErasureState = OriginalErasureState {
+    erasureTrust :: OriginalErasureTrust
     , erasureSeals
         :: Map OriginalErasureSealDigest (OriginalErasureSealBody, Set OriginalErasureAttestation)
     , erasedLocations :: Map (OriginalErasureSealDigest, LocationId) (Set OriginalLocationAttestation)
