@@ -15,6 +15,7 @@ module Domain.OriginalErasure
     , OriginalErasureError (..)
     , emptyOriginalErasure
     , unconfirmedOriginalErasure
+    , unconfirmOriginalErasure
     , applyOriginalErasureSeal
     , applyOriginalLocationErased
     , sealsOf
@@ -129,6 +130,10 @@ emptyOriginalErasure = OriginalErasureState ErasureVerified Map.empty Map.empty
 
 unconfirmedOriginalErasure :: OriginalErasureState
 unconfirmedOriginalErasure = emptyOriginalErasure {erasureTrust = ErasureUnconfirmed}
+
+
+unconfirmOriginalErasure :: OriginalErasureState -> OriginalErasureState
+unconfirmOriginalErasure state = state {erasureTrust = ErasureUnconfirmed}
 
 
 applyOriginalErasureSeal
