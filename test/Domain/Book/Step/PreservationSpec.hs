@@ -101,7 +101,9 @@ spec = describe "step for the preservation of evidence" $ do
             )
     let
         write = map WritePreservation
-        beside x y = outcomeIn [1] base (on base (write x)) (on base (write y))
+        lateTime = UTCTime (fromGregorian 2060 1 1) 43200
+        beside x y =
+            outcomeAt (UTCTime (fromGregorian 2060 1 1) 43200) [1] base (on base (write x)) (on base (write y))
         forged event = put base (2, [1], [PreservationEvent event])
         afterCorrection = unjudged (on base [correct]) base
         first' = foldr const (error "fixture: no event")
@@ -164,9 +166,9 @@ spec = describe "step for the preservation of evidence" $ do
                 \commands -> do
                     let
                         events = on base (write commands)
-                    put base (2, [1], events) `shouldSatisfy` taken
-                    fmap (bookPreservation . judgedBook) (put afterCorrection (2, [1], events))
-                        `shouldBe` fmap (bookPreservation . judgedBook) (put base (2, [1], events))
+                    putAt lateTime base (2, [1], events) `shouldSatisfy` taken
+                    fmap (bookPreservation . judgedBook) (putAt lateTime afterCorrection (2, [1], events))
+                        `shouldBe` fmap (bookPreservation . judgedBook) (putAt lateTime base (2, [1], events))
         it "takes a recalculation from the new attributes, and one from the old after a second correction" $ do
             let
                 events = on afterCorrection (write [RecalculateRetention (mkId 10) why])
@@ -181,7 +183,13 @@ spec = describe "step for the preservation of evidence" $ do
             put again (2, [1], events) `shouldSatisfy` taken
         it "asks when one obligation is recalculated for two reasons, or beside its release" $ do
             let
-                next x y = outcomeIn [1] afterCorrection (on afterCorrection (write x)) (on afterCorrection (write y))
+                next x y =
+                    outcomeAt
+                        (UTCTime (fromGregorian 2060 1 1) 43200)
+                        [1]
+                        afterCorrection
+                        (on afterCorrection (write x))
+                        (on afterCorrection (write y))
                 recalculate text = RecalculateRetention (mkId 10) (reason text)
             next [recalculate "訂正"] [recalculate "見直し"] `shouldBe` Right Chosen
             next [recalculate "訂正"] [recalculate "訂正"] `shouldBe` Right Together
@@ -342,7 +350,7 @@ spec = describe "step for the preservation of evidence" $ do
                     [ e
                     | PreservationEvent e <- on base (write [ReleaseObligation (mkId 10) why (fromGregorian 2060 1 1)])
                     ]
-            released (fromGregorian 2060 1 1) `shouldSatisfy` all taken
+            released (fromGregorian 2060 1 1) `shouldSatisfy` all (not . taken)
             released (addDays 1 (fromGregorian 2027 3 1)) `shouldSatisfy` all notAllowed
             length events `shouldBe` 1
         it "is refused for a measure of a document or an obligation that is not there" $ do

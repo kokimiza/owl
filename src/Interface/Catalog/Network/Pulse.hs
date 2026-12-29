@@ -5,6 +5,7 @@
 -}
 module Interface.Catalog.Network.Pulse
     ( telemetryText
+    , checkLineText
     , telemetryGlyph
     , timesText
     , statusText
@@ -124,6 +125,12 @@ telemetryGlyph = \case
         RollbackSuspected _ _ -> "✗"
         ReplacementSuspected _ -> "✗"
         IntegrityBroken _ -> "✗"
+        BehindControlFound -> "✗"
+        ControlUnconfirmedFound -> "!"
+        AttestationSkippedFound -> "!"
+        AttestationFailedFound -> "!"
+        EnvelopesUndeliveredFound -> "!"
+        StorageNoticeFound _ _ -> "!"
 
 
 spinnerFrames :: [Text]
@@ -177,6 +184,28 @@ checkText locale = \case
     LeftoversFound n -> checkLeftoversFound locale n
     SignaturesVerified n -> checkSignaturesVerified locale n
     TxSealed n digest -> checkTxSealed locale digest (toInteger n)
+    BehindControlFound -> checkBehindControl locale
+    ControlUnconfirmedFound -> checkControlUnconfirmed locale
+    AttestationSkippedFound -> checkAttestationSkipped locale
+    AttestationFailedFound -> checkAttestationFailed locale
+    EnvelopesUndeliveredFound -> checkEnvelopesUndelivered locale
+    StorageNoticeFound kind count -> storageNoticeText locale kind count
+
+
+storageNoticeText :: Locale -> StorageNoticeKind -> Int -> Text
+storageNoticeText locale kind count = case kind of
+    ErasureUnfinishedNotice -> checkErasureUnfinished locale
+    ErasureUncheckedNotice -> checkErasureUnchecked locale count
+    ErasureWithheldNotice -> checkErasureWithheld locale count
+    PackingUnfinishedNotice -> checkPackingUnfinished locale
+    AsideUnwrittenNotice -> checkAsideUnwritten locale
+    LabelUnwrittenNotice -> checkLabelUnwritten locale
+    DiscardsUnreadNotice -> checkDiscardsUnread locale
+    DiscardingUnfinishedNotice -> checkDiscardingUnfinished locale
+    LeftUnsettledNotice -> checkLeftUnsettled locale
+    CopiesUnwrittenNotice -> checkCopiesUnwritten locale
+    CopiesUnusedNotice -> checkCopiesUnused locale
+    StraysNotice -> checkStrays locale count
 
 
 failureText :: Locale -> IoFailure -> Text
@@ -194,3 +223,8 @@ conn (ConnNo n) = "#" <> T.show n
 
 short :: UUID -> Text
 short = T.take 8 . UUID.toText
+
+
+-- | 確認を一行で示す（CLI）。
+checkLineText :: Language -> TrustCheck -> Text
+checkLineText lang = checkText (localeOf lang)

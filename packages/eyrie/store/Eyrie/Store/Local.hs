@@ -22,7 +22,9 @@ import Data.ByteString qualified as BS
 
 
 #if defined(mingw32_HOST_OS)
+import Control.Exception (throwIO)
 import Data.Bits ((.|.))
+import System.IO.Error (isPermissionError)
 import System.IO (withBinaryFile)
 import System.Win32.File (MoveFileFlag, flushFileBuffers, moveFileEx)
 import System.Win32.Types (withHandleToHANDLE)
@@ -112,7 +114,20 @@ nameOnce from to = maybe False (const True) <$> unlessThere (moveFileEx from (Ju
 
 
 nameOver :: FilePath -> FilePath -> IO ()
-nameOver from to = moveFileEx from (Just to) (writeThrough .|. replaceExisting)
+nameOver from to = retryingWhileRead (moveFileEx from (Just to) (writeThrough .|. replaceExisting))
+
+
+-- | 置き換え先を読んでいる間は、Windows では名前を変えられない。上限を決めて短くやり直す。
+retryingWhileRead :: IO () -> IO ()
+retryingWhileRead action = go (100 :: Int)
+    where
+        go left = do
+            done <- tryJust (guard . isPermissionError) action
+            case done of
+                Right () -> pure ()
+                Left failure
+                    | left > 0 -> threadDelay 10_000 *> go (left - 1)
+                    | otherwise -> throwIO failure
 
 
 -- | @MOVEFILE_WRITE_THROUGH@ と @MOVEFILE_REPLACE_EXISTING@。Win32 パッケージは公開していない。

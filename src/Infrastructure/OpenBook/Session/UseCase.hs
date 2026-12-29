@@ -20,26 +20,49 @@ import Control.Monad.Except (ExceptT (..), liftEither, runExceptT, withExceptT)
 import Control.Monad.IO.Class (liftIO)
 import Data.Bifunctor (first)
 import Data.Foldable (toList)
+import Eyrie (localStore)
 
 import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 import Data.Text qualified as T
 
 import Application.Command.Env
     ( CommandEnv
     , Committed (..)
     )
-import Domain.Book (TxHeader (..), bookMembership)
-import Domain.Membership (membershipEpoch)
+import Domain.Actor.Registry (OrganizationId)
+import Domain.Authority.Speaker (speakerOf)
+import Domain.Book (BookId, TxHeader (..), bookMembership)
+import Domain.Membership (membershipEpoch, membershipOrganization)
 import Domain.Sandbox (SandboxBook, SandboxError (SandboxCanonicalOnly), recordInSandbox)
 import Domain.Shared.Digest (digestHex)
+import Domain.Shared.Id (Id (..))
 import Infrastructure.Codec.Redactable (newSaltSeed)
+import Infrastructure.Crypto.Recovery (RecoveryCode)
+import Infrastructure.Lineage.Application (txOf)
+import Infrastructure.Lineage.Chronicle (Chronicle (..))
+import Infrastructure.Lineage.Recording
+    ( Founding (..)
+    , OpenLineage
+    , Statement (..)
+    , Through (..)
+    , foundLineage
+    , noticesOf
+    , readBook
+    , readOn
+    , recordIn
+    )
+import Infrastructure.Lineage.RecoveryKey (RecoveryKey)
+import Infrastructure.OpenBook.Session.Lineage (deskFor, noticeChecks, recordFolder, storeErrorOf)
 import Infrastructure.OpenBook.Session.Sandbox
 import Infrastructure.OpenBook.Session.State
 import Infrastructure.OpenBook.Session.UseCase.Prepare
+import Infrastructure.Store.Identity (saveIdentityWithOrganization)
 import Infrastructure.Store.Sandbox (appendSandboxTx)
 import Infrastructure.Store.Tx
     ( LoadReport (..)
     , StoreError (..)
+    , StoreReason (..)
     , StoredBook (..)
     , appendKnown
     , storedTips
@@ -133,6 +156,12 @@ saveCommitted :: OpenBook -> Prepared r -> IO (Either Failure (OpenBook, r))
 saveCommitted session _
     -- 正本に書く唯一の入口なので、仮想帳簿の判断を正本に書かないことをここで守る（MG16）
     | InSandbox _ <- openedSource session = pure (Left (SandboxRefused SandboxCanonicalOnly))
+saveCommitted session prepared@(Prepared _ c)
+    | Just held <- openedLineage session = saveInLineage session held prepared
+    | Just founding <- openedFounding session
+    , Just book <- openedRepository session
+    , Just org <- membershipOrganization (bookMembership (committedState c)) =
+        foundAndSave session founding book org prepared
 saveCommitted session (Prepared seed c) = do
     saved <-
         measure (openedTiming session) Saving $
@@ -171,3 +200,78 @@ saveCommitted session (Prepared seed c) = do
                     }
                 , committedResponse c
                 )
+
+
+-- | eyrie の記録に書く。保存した後の失敗は注意として返るので、ここで失敗になるのは書く前だけである。
+saveInLineage :: OpenBook -> OpenLineage -> Prepared r -> IO (Either Failure (OpenBook, r))
+saveInLineage session held (Prepared _ c) = case openedRepository session of
+    Nothing -> pure (Left (NotSaved (MissingIdentity (openedRoot session))))
+    Just book -> do
+        let
+            desk = deskFor (openedKeys session) (openedPeer session) book
+            at = localStore (recordFolder (openedRoot session))
+            statement =
+                Statement
+                    ThisDevice
+                    (txActor (committedTx c))
+                    Nothing
+                    (txRecordedAt (committedTx c))
+                    (committedEvents c)
+                    []
+                    (const Nothing)
+        written <- measure (openedTiming session) Saving (recordIn desk at held statement)
+        case written of
+            Left trouble -> pure (Left (NotSaved (storeErrorOf (openedRoot session) trouble)))
+            Right lineage -> do
+                read' <- case openedChronicle session of
+                    Just earlier -> readOn desk earlier lineage
+                    Nothing -> readBook desk lineage
+                pure case read' of
+                    Left trouble -> Left (NotSaved (storeErrorOf (openedRoot session) trouble))
+                    Right chronicle -> Right (withChronicle session lineage chronicle, committedResponse c)
+
+
+-- | 最初の記録で帳簿を作る。識別に組織を書くのは、記録ができてからにする。
+foundAndSave
+    :: OpenBook
+    -> (RecoveryCode, RecoveryKey)
+    -> BookId
+    -> OrganizationId
+    -> Prepared r
+    -> IO (Either Failure (OpenBook, r))
+foundAndSave session (code, recovery) book org (Prepared _ c) = case speakerOf (txActor (committedTx c)) of
+    Nothing -> pure (Left (NotSaved (StoreFailed (ExternalReason "作成する主体が分かりません"))))
+    Just speaker -> do
+        let
+            desk = deskFor (openedKeys session) (openedPeer session) book
+            at = localStore (recordFolder (openedRoot session))
+            founding = Founding speaker (txRecordedAt (committedTx c)) (committedEvents c) code recovery
+        made <- measure (openedTiming session) Saving (foundLineage org desk at founding)
+        case made of
+            Left trouble -> pure (Left (NotSaved (storeErrorOf (openedRoot session) trouble)))
+            Right lineage -> do
+                saveIdentityWithOrganization (openedRoot session) book (Just org)
+                read' <- readBook desk lineage
+                pure case read' of
+                    Left trouble -> Left (NotSaved (storeErrorOf (openedRoot session) trouble))
+                    Right chronicle ->
+                        Right
+                            ( (withChronicle session lineage chronicle) {openedFounding = Nothing}
+                            , committedResponse c
+                            )
+
+
+-- | 記録から読んだ形で、開いた帳簿を置き換える。注意は記録のものをそのまま持つ。
+withChronicle :: OpenBook -> OpenLineage -> Chronicle -> OpenBook
+withChronicle session lineage chronicle =
+    session {
+        openedTips = map txOf (Set.toList (readUpTo chronicle)) <> beyond chronicle
+        , openedDiverged = not (null (beyond chronicle))
+        , openedState = chronicled chronicle
+        , openedTxHistory = transcript chronicle
+        , openedAuthors = Map.map (\(Id peer) -> peer) (writtenBy chronicle)
+        , openedChecks = noticeChecks (noticesOf lineage)
+        , openedLineage = Just lineage
+        , openedChronicle = Just chronicle
+        , openedNotices = noticesOf lineage
+        }

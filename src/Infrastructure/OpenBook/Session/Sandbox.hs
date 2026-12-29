@@ -45,8 +45,11 @@ import Domain.Shared.Id (Id (..), Kind (..))
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.Crypto.Recovery (RecoveryCode)
 import Infrastructure.IdGen (generateId)
+import Infrastructure.Lineage.RecoveryKey (newRecoveryKey)
+import Infrastructure.Membership (ensurePeerKeys)
 import Infrastructure.OpenBook.Session.State
-import Infrastructure.Store.Initialize (initializeBookWith)
+import Infrastructure.Store.Identity (saveIdentity)
+import Infrastructure.Store.Layout.Failure (StoreReason (..))
 import Infrastructure.Store.Sandbox
 import Infrastructure.Store.Tx
     ( StoreError (..)
@@ -86,12 +89,18 @@ reopenBook b = runExceptT do
 prepareBook :: OpenBook -> RecoveryCode -> IO (Either StoreError OpenBook)
 prepareBook b code = case openedRepository b of
     Just _ -> pure (Right b)
-    Nothing -> do
-        made <- initializeBookWith (openedKeys b) (openedRoot b) (openedPeer b) code
-        either
-            (pure . Left)
-            (const (reopenBook b))
-            made
+    Nothing -> runExceptT do
+        book <- liftIO generateId
+        let
+            Id repository = book
+        ensured <- liftIO (ensurePeerKeys (openedKeys b) repository (openedPeer b))
+        case ensured of
+            Left _ -> throwError (StoreFailed KeyStoreUnavailableReason)
+            Right _ -> pure ()
+        liftIO (saveIdentity (openedRoot b) book)
+        recovery <- liftIO newRecoveryKey
+        reopened <- ExceptT (reopenBook b)
+        pure reopened {openedFounding = Just (code, recovery)}
 
 
 -- | 開いた正本から、その仮想帳簿を開く。

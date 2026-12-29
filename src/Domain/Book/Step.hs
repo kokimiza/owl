@@ -26,6 +26,8 @@ import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map.Strict (Map)
 import Data.Maybe (isJust, isNothing)
 import Data.Set (Set)
+import Data.Time.Calendar (addDays)
+import Data.Time.Clock (utctDay)
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
@@ -56,6 +58,7 @@ import Domain.Book.Step.Writers
 import Domain.Event
 import Domain.Shared.Id (Id, Kind (KTx))
 
+import Domain.Assessment qualified as Assessment
 import Domain.Book.Account qualified as Account
 import Domain.Book.Settings qualified as Settings
 import Domain.Clearing qualified as Clearing
@@ -71,9 +74,11 @@ import Domain.Master.Counterparty qualified as Counterparty
 import Domain.Master.JournalTemplate qualified as JournalTemplate
 import Domain.Master.Office qualified as Office
 import Domain.Period.FiscalYear qualified as Period
+import Domain.Preservation qualified as Preservation
 import Domain.ProductionProject qualified as ProductionProject
 import Domain.Reconciliation qualified as Reconciliation
 import Domain.Redaction qualified as Redaction
+import Domain.Reporting qualified as Report
 import Domain.Royalty qualified as Royalty
 import Domain.Storage qualified as Storage
 import Domain.TaxReturn qualified as TaxReturn
@@ -201,6 +206,22 @@ judge at event following judged = case event of
             ClosingEvent closing | Just close <- closeIn closing -> case findUnseen book close of
                 [] -> Right ()
                 unseen -> Left (MissedByClosing unseen)
+            AssessmentEvent (Assessment.AssessmentProposed assessment) ->
+                case Assessment.assessmentContent assessment of
+                    Assessment.ErrorContent _ learned _ _ _ _ _ -> dated (knownDay learned)
+                    Assessment.MaterialityContent {} -> Right ()
+            FactEvent (Fact.FactRecorded fact) ->
+                dated (knownDay (Fact.revisionKnownOn (Fact.currentRevision fact)))
+            FactEvent (Fact.FactRevised _ revision) -> dated (knownDay (Fact.revisionKnownOn revision))
+            FactEvent (Fact.FactRetracted _ _ learned) -> dated (knownDay learned)
+            PreservationEvent (Preservation.ObligationReleased _ _ day _) -> dated day
+            ReportEvent (Report.ReportFinalized report)
+                | isJust (Report.amendedTarget (Report.reportLineage (Report.finalizedEdition report))) ->
+                    Right ()
+                | otherwise ->
+                    unless
+                        (knewTransaction (Report.reportAt (Report.finalizedSpec report)))
+                        (Left UnknownReportBase)
             LifecycleEvent (Lifecycle.GoingConcernAssessmentRecorded _ input) ->
                 traverse_
                     (Left . OverwritesUnknown)
@@ -209,6 +230,12 @@ judge at event following judged = case event of
                         (map GoingConcernCell (Lifecycle.findContradicting input (bookLifecycle book)))
                     )
             _ -> Right ()
+        -- 記録した日は、書いた人の時間帯の日である。時刻は世界時なので、その日の翌日までを許す
+        dated day =
+            unless (day <= addDays 1 (utctDay (writtenAt at))) (Left (DatedAfterRecording day))
+        knownDay = \case
+            Fact.Declared day -> day
+            Fact.DefaultedToRecordedDay day -> day
 
 
 -- | やり直した判断のイベントが、記録の先頭に並んでいるか。何も決まらなければ、記録と違うとみなす。

@@ -145,3 +145,9 @@ mood = \case
         RollbackSuspected _ _ -> Bad
         ReplacementSuspected _ -> Bad
         IntegrityBroken _ -> Bad
+        BehindControlFound -> Bad
+        ControlUnconfirmedFound -> Bad
+        AttestationSkippedFound -> Bad
+        AttestationFailedFound -> Bad
+        EnvelopesUndeliveredFound -> Bad
+        StorageNoticeFound _ _ -> Bad

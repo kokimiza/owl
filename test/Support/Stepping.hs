@@ -2,7 +2,9 @@
 module Support.Stepping
     ( Record
     , put
+    , putAt
     , putAs
+    , outcomeAt
     , bookkeeping
     , Outcome (..)
     , outcomeIn
@@ -36,6 +38,7 @@ import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (fromMaybe, listToMaybe, mapMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
+import Data.Time.Clock (UTCTime)
 
 import Data.Map.Strict qualified as Map
 
@@ -72,8 +75,18 @@ type Record = (Int, [Int], [DomainEvent])
 
 -- | 本文に人の名前がある記録は、その人が書いたものとする。
 put :: Judged Int -> Record -> Either Refusal (Judged Int)
-put judged record@(_, _, events) = putAs (fromMaybe (SaidToBe "owner") (listToMaybe (foldMap named events))) judged record
+put = putAt checkedNow
+
+
+putAt :: UTCTime -> Judged Int -> Record -> Either Refusal (Judged Int)
+putAt at judged record@(_, _, events) =
+    step
+        (Standpoint n (`elem` known) who at (bookkeeping n judged) (mkId n))
+        events
+        judged
     where
+        (n, known, _) = record
+        who = fromMaybe (SaidToBe "owner") (listToMaybe (foldMap named events))
         named event = case event of
             AgentEvent (Agent.AgentDraftApproved _ human _) -> [RegisteredAs human]
             AgentEvent (Agent.AgentDraftRejected _ human _) -> [RegisteredAs human]
@@ -117,10 +130,15 @@ data Outcome = Together | Chosen | DependsOnOrder
 @known@ は、どちらも知っている記録の番号。
 -}
 outcomeIn :: [Int] -> Judged Int -> [DomainEvent] -> [DomainEvent] -> Either Refusal Outcome
-outcomeIn known base x y = do
-    afterX <- put base one
-    afterY <- put base two
-    pure case (put afterX two, put afterY one) of
+outcomeIn = outcomeAt checkedNow
+
+
+outcomeAt
+    :: UTCTime -> [Int] -> Judged Int -> [DomainEvent] -> [DomainEvent] -> Either Refusal Outcome
+outcomeAt at known base x y = do
+    afterX <- putAt at base one
+    afterY <- putAt at base two
+    pure case (putAt at afterX two, putAt at afterY one) of
         (Right a, Right b) -> if a == b then Together else DependsOnOrder
         _ -> Chosen
     where

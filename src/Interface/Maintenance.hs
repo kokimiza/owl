@@ -194,15 +194,21 @@ initBook lang keys peer root options = case request of
             then pure (failed (terminalRequiredConfirmText lang))
             else do
                 createDirectoryIfMissing True root
-                initializeBook keys root peer (confirmRecovery lang) >>= \case
-                    Left e -> pure (Outcome (presentFailure lang plainLabels (NotSaved e)) 1)
-                    Right () ->
+                code <- newRecoveryCode
+                confirmed <- confirmRecovery lang code
+                if not confirmed
+                    then
+                        pure (Outcome (presentFailure lang plainLabels (NotSaved (StoreFailed RecoveryCodeNotConfirmed))) 1)
+                    else
                         openBook keys peer (declaredUser (cbEntityName input)) root >>= \case
                             Left e -> pure (Outcome (presentFailure lang plainLabels (NotSaved e)) 1)
-                            Right opened ->
-                                runUseCase opened (\env state -> createBook env state input) >>= \case
-                                    Left _ -> pure (failed (createBookFailedText lang))
-                                    Right (created, _) -> introduce created
+                            Right blank ->
+                                prepareBook blank code >>= \case
+                                    Left e -> pure (Outcome (presentFailure lang plainLabels (NotSaved e)) 1)
+                                    Right opened ->
+                                        runUseCase opened (\env state -> createBook env state input) >>= \case
+                                            Left _ -> pure (failed (createBookFailedText lang))
+                                            Right (created, _) -> introduce created
     where
         -- 最初の利用者を続けて登録する（6.25.8）。帳簿はもうできているので、ここで止まっても終了コードは 0 とし、
         -- できなかったことと、後から続ける方法を示す

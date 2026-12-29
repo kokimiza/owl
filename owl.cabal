@@ -997,6 +997,7 @@ library
         Infrastructure.OpenBook.Session.UseCase
         Infrastructure.OpenBook.Session.UseCase.Prepare
         Infrastructure.OpenBook.Session.Check
+        Infrastructure.OpenBook.Session.Lineage
         Infrastructure.Originals
         Infrastructure.Originals.Operation
         Infrastructure.Originals.Provider

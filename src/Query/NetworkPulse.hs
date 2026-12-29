@@ -9,6 +9,8 @@ module Query.NetworkPulse
     , ConnRole (..)
     , RejectKind (..)
     , TrustCheck (..)
+    , StorageNoticeKind (..)
+    , isNoticeCheck
     , IoFailure (..)
     , LinkStatus (..)
     , EngineStop (..)
@@ -99,6 +101,48 @@ data TrustCheck
       SignaturesVerified Int
     | -- | Tx を保存した（Manifest の seq・TxDigest の先頭）
       TxSealed Word64 Text
+    | -- | 控えより手元の履歴が古い。巻き戻されているかもしれない
+      BehindControlFound
+    | -- | 控えがないか読めないので、巻き戻しを確かめられない
+      ControlUnconfirmedFound
+    | -- | 証言に使える鍵か、この端末の登録がなく、証言を飛ばした
+      AttestationSkippedFound
+    | -- | 証言か、その控えを書けなかった
+      AttestationFailedFound
+    | -- | 記録の鍵の封筒を置けなかった
+      EnvelopesUndeliveredFound
+    | -- | 保存の注意（種類と、関係する件数）
+      StorageNoticeFound StorageNoticeKind Int
+    deriving stock (Eq, Show)
+
+
+{- | 保存の注意の種類。件数は 'StorageNoticeFound' の第二引数。
+| 記録を開く・書く・受け取るたびの注意か。確認の成功とは分ける。
+-}
+isNoticeCheck :: TrustCheck -> Bool
+isNoticeCheck = \case
+    BehindControlFound -> True
+    ControlUnconfirmedFound -> True
+    AttestationSkippedFound -> True
+    AttestationFailedFound -> True
+    EnvelopesUndeliveredFound -> True
+    StorageNoticeFound _ _ -> True
+    _ -> False
+
+
+data StorageNoticeKind
+    = ErasureUnfinishedNotice
+    | ErasureUncheckedNotice
+    | ErasureWithheldNotice
+    | PackingUnfinishedNotice
+    | AsideUnwrittenNotice
+    | LabelUnwrittenNotice
+    | DiscardsUnreadNotice
+    | DiscardingUnfinishedNotice
+    | LeftUnsettledNotice
+    | CopiesUnwrittenNotice
+    | CopiesUnusedNotice
+    | StraysNotice
     deriving stock (Eq, Show)
 
 

@@ -56,6 +56,32 @@
       "$params": { "digest": "Text", "manifest": "Integer" },
       "text": "tx sealed sha256:{digest}… · manifest #{manifest}"
     },
+    "behindControl": { "text": "the book folder is older than the witness copy: it may have been rolled back" },
+    "controlUnconfirmed": { "text": "cannot check for rollback: the witness copy is missing or unreadable" },
+    "attestationSkipped": { "text": "attestation skipped: no usable key or this device is not registered" },
+    "attestationFailed": { "text": "could not write the attestation or its copy; will retry on the next record" },
+    "envelopesUndelivered": { "text": "could not place the record key envelopes; other devices cannot read new records yet" },
+    "erasureUnfinished": { "text": "erasing declared values is unfinished; it continues when the book is opened again" },
+    "erasureUnchecked": {
+      "$params": { "count": "Int" },
+      "plural": { "param": "count", "forms": { "one": "{count} set-aside copy could not be checked for erased values", "other": "{count} set-aside copies could not be checked for erased values" } }
+    },
+    "erasureWithheld": {
+      "$params": { "count": "Int" },
+      "plural": { "param": "count", "forms": { "one": "{count} record was not handed over because erased values could not be removed", "other": "{count} records were not handed over because erased values could not be removed" } }
+    },
+    "packingUnfinished": { "text": "packing records is unfinished; it continues when the book is opened again" },
+    "asideUnwritten": { "text": "a set-aside record could not be written or cleared" },
+    "labelUnwritten": { "text": "a label could not be written" },
+    "discardsUnread": { "text": "the list of discarded records could not be read" },
+    "discardingUnfinished": { "text": "discarding records is unfinished; it continues when the book is opened again" },
+    "leftUnsettled": { "text": "traces of an interrupted writer could not be cleared" },
+    "copiesUnwritten": { "text": "the record copy could not be written; opening will take longer next time" },
+    "copiesUnused": { "text": "the record copy was not used because the device key store could not be read" },
+    "strays": {
+      "$params": { "count": "Int" },
+      "plural": { "param": "count", "forms": { "one": "{count} file not made by the record store was left untouched", "other": "{count} files not made by the record store were left untouched" } }
+    },
     "unreachableFound": {
       "$params": { "count": "Int" },
       "text": "{count} stored tx not in the book: left out"

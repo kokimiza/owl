@@ -9,6 +9,7 @@ import Data.Foldable (for_, toList)
 import Data.Functor ((<&>))
 import Data.Maybe (fromMaybe)
 import Data.Time.Calendar (fromGregorian)
+import Data.Time.Clock (UTCTime (..))
 import Test.Hspec
 
 import Data.Set qualified as Set
@@ -75,7 +76,7 @@ spec = describe "step" $ do
                         (txId header)
                         (`Set.member` seen)
                         (fromMaybe (SaidToBe "system") (speakerOf (txActor header)))
-                        checkedNow
+                        (UTCTime (fromGregorian 2040 1 1) 43200)
                         (bookkeeping (txId header) judged)
                         (txId header)
                     )

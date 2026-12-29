@@ -17,7 +17,15 @@ where
 
 import Control.Concurrent (forkIO, killThread)
 import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
-import Control.Exception (IOException, SomeException, evaluate, mask, onException, throwIO, try)
+import Control.Exception
+    ( IOException
+    , SomeException
+    , evaluate
+    , mask
+    , onException
+    , throwIO
+    , try
+    )
 import Control.Monad (filterM, (>=>))
 import Data.ByteString (ByteString)
 import Data.Foldable (traverse_)
@@ -35,7 +43,11 @@ import Data.ByteString.Lazy qualified as LBS
 
 
 #if defined(mingw32_HOST_OS)
+import Control.Concurrent (threadDelay)
+import Control.Exception (tryJust)
+import Control.Monad (guard)
 import Data.Bits ((.|.))
+import System.IO.Error (isPermissionError)
 import System.IO (IOMode (ReadWriteMode), withBinaryFile)
 import System.Win32.File (MoveFileFlag, flushFileBuffers, moveFileEx)
 import System.Win32.Types (withHandleToHANDLE)
@@ -127,7 +139,8 @@ POSIX では名前の変更は親のフォルダの項目なので、変更の�
 renameDurably :: Bool -> FilePath -> FilePath -> IO ()
 #if defined(mingw32_HOST_OS)
 renameDurably replace from to =
-    moveFileEx from (Just to) (if replace then moveFileWriteThrough .|. moveFileReplaceExisting else moveFileWriteThrough)
+    retryingWhileRead
+        (moveFileEx from (Just to) (if replace then moveFileWriteThrough .|. moveFileReplaceExisting else moveFileWriteThrough))
 #else
 renameDurably replace from to = do
     exists <- doesFileExist to
@@ -152,7 +165,7 @@ syncTree dir = do
 -- | フォルダの名前を変え、その変更を電源断の後にも残るようにする。@to@ が既にあれば置き換えない。
 renameDirectoryDurably :: FilePath -> FilePath -> IO ()
 #if defined(mingw32_HOST_OS)
-renameDirectoryDurably from to = moveFileEx from (Just to) moveFileWriteThrough
+renameDirectoryDurably from to = retryingWhileRead (moveFileEx from (Just to) moveFileWriteThrough)
 #else
 renameDirectoryDurably from to = renameDirectory from to >> syncDirectory (takeDirectory to)
 #endif
@@ -181,3 +194,20 @@ missingDirectories dir = do
     if exists || takeDirectory dir == dir
         then pure []
         else (<> [dir]) <$> missingDirectories (takeDirectory dir)
+
+#if defined(mingw32_HOST_OS)
+{- | 置き換え先を読んでいる間は、Windows では名前を変えられない（Access is denied）。
+見張りが短く読むだけでも当たるので、上限を決めて短くやり直す。読む側が開いたままなら、
+上限で失敗をそのまま返す。
+-}
+retryingWhileRead :: IO () -> IO ()
+retryingWhileRead action = go (100 :: Int)
+    where
+        go left = do
+            done <- tryJust (guard . isPermissionError) action
+            case done of
+                Right () -> pure ()
+                Left failure
+                    | left > 0 -> threadDelay 10_000 *> go (left - 1)
+                    | otherwise -> throwIO failure
+#endif

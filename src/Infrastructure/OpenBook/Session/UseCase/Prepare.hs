@@ -44,14 +44,15 @@ import Domain.Book
     , bookMembership
     )
 import Domain.Event (DomainEvent (..))
-import Domain.Membership (membershipEpoch, membershipOrganization)
+import Domain.Membership (OrganizationFounder (..), membershipEpoch, membershipOrganization)
 import Domain.Shared.Actor (Actor (..))
 import Domain.Shared.Digest (Digest, HashPurpose (..), sha256)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Codec (approvalDigest, encodeTxBodyWithProofs, proofDigest)
 import Infrastructure.Codec.Redactable (SaltSeed, SealedBody (..), newSaltSeed, sealBody)
 import Infrastructure.IdGen (newIdSupply)
-import Infrastructure.Membership (founderOf)
+import Infrastructure.Lineage.RecoveryKey (recoveryVerifier)
+import Infrastructure.Membership (ensurePeerKeys, founderOf)
 import Infrastructure.OpenBook.Session.Branch (onOwnBranch, refuseBookWide)
 import Infrastructure.OpenBook.Session.State
 import Infrastructure.Passkey (PasskeyFailure (..), verifyProofAssertions)
@@ -244,8 +245,15 @@ commandEnvFor session = do
         supply i = case (openedRepository session, openedTips session, i) of
             (Just (Id repository), [], 1) -> repository
             _ -> ids i
-    founder <- case openedRepository session of
-        Just (Id repository)
+    founder <- case (openedRepository session, openedFounding session) of
+        (Just (Id repository), Just (_, recovery))
+            | membershipOrganization (bookMembership (openedState session)) == Nothing -> do
+                ensured <- ensurePeerKeys (openedKeys session) repository (openedPeer session)
+                pure do
+                    (signing, exchange) <- either (const Nothing) Just ensured
+                    root <- recoveryVerifier recovery
+                    pure (OrganizationFounder (Id (openedPeer session)) root signing exchange)
+        (Just (Id repository), Nothing)
             | membershipOrganization (bookMembership (openedState session)) == Nothing ->
                 founderOf (openedKeys session) repository (openedPeer session)
         _ -> pure Nothing

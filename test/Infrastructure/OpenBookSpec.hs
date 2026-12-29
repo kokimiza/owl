@@ -1,8 +1,10 @@
 -- | 開いている帳簿：ユースケースの実行と Canonical Store への保存（NFR-REL-001, E-STO-002）。
 module Infrastructure.OpenBookSpec (spec) where
 
+import Data.Foldable (toList, traverse_)
 import Data.UUID.Types (fromWords)
-import System.Directory (removeFile)
+import System.Directory (listDirectory, removeFile)
+import System.FilePath (takeDirectory, (</>))
 import Test.Hspec
 
 import Data.ByteString qualified as BS
@@ -17,18 +19,24 @@ import Application.Port.Transaction.RecordTransaction (RecordTransactionRequest 
 import Domain.Book
     ( TxHeader (..)
     , TxLink (..)
+    , bookIdentity
     , bookLedger
     , emptyBookState
     )
 import Domain.Shared.Actor (declaredUser)
+import Domain.Shared.Id (Id (..))
+import Infrastructure.Lineage.Chronicle (Chronicle (..))
+import Infrastructure.Lineage.KeyRing (Desk (..))
 import Infrastructure.OpenBook
+import Infrastructure.Store.Identity (saveIdentityWithOrganization)
 import Infrastructure.Store.Manifest (saveManifest, saveSeen, seenFile)
 import Infrastructure.Store.Object (objectPath)
 import Infrastructure.Store.Tx (StoredBook (..), loadBook, stxObject)
 import Query.NetworkPulse (TrustCheck (..))
-import Support.AppFixtures (createRequest, purchase)
+import Support.AppFixtures (createRequest, dummyPeer, purchase)
 import Support.Fixtures (expectJust)
-import Support.Store (initializeTestBook, storedTxCount, testKeys, testPeer)
+import Support.Lineage (Made (..), making)
+import Support.Store (initializeTestBook, memoryKeyStore, storedTxCount, testKeys, testPeer)
 import Support.TempDir (withTempDir)
 
 import Domain.Ledger.Journal qualified as Journal
@@ -169,3 +177,63 @@ spec = describe "OpenBook" $ do
                     [c | c@(IntegrityBroken _) <- checks] `shouldSatisfy` (not . null)
                     [c | c@(ChainVerified _) <- checks] `shouldBe` []
                 tips -> expectationFailure ("expected one stored tip, got " <> show tips)
+
+    describe "eyrie の記録の器" $ do
+        it "FR-EYR-036 記録で作った帳簿を開くと、Chronicle と注意が器に入る" $ making \made -> do
+            let
+                root = takeDirectory (folder made)
+                Id peerRaw = dummyPeer
+            saveIdentityWithOrganization root (deskBook (desk made)) (Just (organization made))
+            book <-
+                openBook (deskStore (desk made)) peerRaw (declaredUser "owner") root >>= either (fail . show) pure
+            chronicle <- expectJust "Chronicle" (openedChronicle book)
+            bookIdentity (chronicled chronicle) `shouldBe` bookIdentity (created made)
+            map snd (transcript chronicle) `shouldBe` [toList (createdEvents made)]
+            openedNotices book `shouldBe` []
+            openedChecks book `shouldSatisfy` notElem ControlUnconfirmedFound
+        it "FR-EYR-036 記録のない帳簿では器は空で、今までどおり開く" $ withTempDir \root -> do
+            book <- opened root
+            openedChronicle book `shouldBe` Nothing
+            openedNotices book `shouldBe` []
+
+        it "FR-EYR-036 記録が壊れていれば、今の保存に落とさず失敗する" $ making \made -> do
+            let
+                root = takeDirectory (folder made)
+                Id peerRaw = dummyPeer
+            saveIdentityWithOrganization root (deskBook (desk made)) (Just (organization made))
+            names <- listDirectory (folder made </> "commits")
+            names `shouldSatisfy` (not . null)
+            traverse_ (\name -> BS.writeFile (folder made </> "commits" </> name) "broken") names
+            result <- openBook (deskStore (desk made)) peerRaw (declaredUser "owner") root
+            either (const True) (const False) result `shouldBe` True
+        it "FR-EYR-036 鍵がなければ、今の保存に落とさず失敗する" $ making \made -> do
+            let
+                root = takeDirectory (folder made)
+                Id peerRaw = dummyPeer
+            saveIdentityWithOrganization root (deskBook (desk made)) (Just (organization made))
+            empty <- memoryKeyStore
+            result <- openBook empty peerRaw (declaredUser "owner") root
+            either (const True) (const False) result `shouldBe` True
+        it "FR-EYR-036 記録だけがあり識別がなければ失敗する" $ making \made -> do
+            let
+                root = takeDirectory (folder made)
+                Id peerRaw = dummyPeer
+            result <- openBook (deskStore (desk made)) peerRaw (declaredUser "owner") root
+            either (const True) (const False) result `shouldBe` True
+        it "FR-EYR-036 準備して作った帳簿は記録に書かれ、開き直しても同じ" $ withTempDir \root -> do
+            keys <- memoryKeyStore
+            blank <- openBook keys testPeer (declaredUser "owner") root >>= either (fail . show) pure
+            code <- newRecoveryCode
+            prepared <- prepareBook blank code >>= either (fail . show) pure
+            created <- ran (runUseCase prepared \env st -> createBook env st createRequest)
+            recorded <- ran (runUseCase created \env st -> recordTransaction env st purchase)
+            chronicle <- expectJust "Chronicle" (openedChronicle recorded)
+            length (transcript chronicle) `shouldBe` 2
+            reopened <- openBook keys testPeer (declaredUser "owner") root >>= either (fail . show) pure
+            openedState reopened `shouldBe` openedState recorded
+            length (Journal.findPostedEntries (bookLedger (openedState reopened))) `shouldBe` 1
+        it "FR-EYR-036 組織のある識別だけがあり記録も今の保存もなければ失敗する" $ making \made ->
+            withTempDir \root -> do
+                saveIdentityWithOrganization root (deskBook (desk made)) (Just (organization made))
+                result <- openBook (deskStore (desk made)) testPeer (declaredUser "owner") root
+                either (const True) (const False) result `shouldBe` True
