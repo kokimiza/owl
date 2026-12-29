@@ -26,6 +26,7 @@ import Application.Port.Evidence.RedactOriginal (RedactOriginalRequest (..))
 import Application.Port.Journal.CreateDraftJournal (CreateDraftJournalRequest (..))
 import Application.Port.Resolve.Reference (displayEvidenceIn)
 import Domain.Book hiding (createBook)
+import Domain.Book.Erasure (ErasureHold (..))
 import Domain.LegalRule (LegalRuleCommand (AdoptRuleSet))
 import Domain.Period.FiscalYear (FiscalYearId (..))
 import Domain.Redaction (RedactableValue (..), RedactionCommand (..))
@@ -33,7 +34,10 @@ import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Id (Id (..))
 import Domain.Storage (findActiveLocationsOf, locationInput, locationStorage)
 import Domain.Taxpayer (PeriodProfile (..))
+import Infrastructure.Lineage.Exchange (greeting)
+import Infrastructure.Lineage.OriginalErasure (recordPeerReceipt)
 import Infrastructure.OpenBook
+import Infrastructure.OpenBook.Session.Lineage (deskFor)
 import Infrastructure.Store.Tx (loadBook, pendingErasures)
 import Support.AppFixtures (draftRequest)
 import Support.ApprovalBook (accepted)
@@ -87,6 +91,31 @@ synchronise :: Device -> Device -> IO ()
 synchronise from to = do
     deliver id from to
     void (exchangeManifests from to >>= accepted)
+
+
+-- | 相手が Seal を受け取った後の挨拶を、実際の同期ハンドラーと同じ形で記録する。
+recordErasureReceipt :: Device -> Device -> IO ()
+recordErasureReceipt from to = do
+    local <- open from
+    remote <- open to
+    book <- expectJust "a book" (openedRepository local)
+    lineage <- expectJust "a record" (openedLineage local)
+    chronicle <- expectJust "a chronicle" (openedChronicle local)
+    remoteLineage <- expectJust "a remote record" (openedLineage remote)
+    hello <- greeting (deskFor (deviceKeys to) (devicePeer to) book) remoteLineage >>= accepted
+    _ <-
+        recordPeerReceipt
+            (deskFor (deviceKeys from) (devicePeer from) book)
+            lineage
+            chronicle
+            (Id (devicePeer to))
+            hello
+            >>= accepted
+    pure ()
+
+
+awaitingSeal :: [Device] -> [ErasureHold]
+awaitingSeal devices = [AwaitsErasureSeal peers | AwaitsDevices peers <- awaiting devices]
 
 
 {- | 帳簿の保存期間を計算できる帳簿に、摘要に私的な内容を書いた下書きを記録し、三台に届けたところ。
@@ -263,9 +292,16 @@ spec = describe "9.15.4 FR-RET-004 宣言した抹消の実体は、すべての
             traverse_ (\d -> exchangeManifests d owner >>= accepted) [second, third]
             files `shouldReturn` before'
             received <- open owner
-            redactIn received >>= \case
+            redactIn received >>= \\case
+                RedactionWaiting _ holds -> toList holds `shouldBe` awaitingSeal [second, third]
+                _ -> expectationFailure "deletion started before every peer received the seal"
+            files `shouldReturn` before'
+            for_ [second, third] (deliver id owner)
+            for_ [second, third] (recordErasureReceipt owner)
+            ready <- open owner
+            redactIn ready >>= \\case
                 RedactionDone _ results -> map (isRight . snd) results `shouldBe` [True]
-                _ -> expectationFailure "not deleted"
+                _ -> expectationFailure "not deleted after seal convergence"
             files `shouldReturn` Set.empty
             doesFileExist (disk </> "missing") `shouldReturn` False
     it "gives the value back when the branch without the declaration is kept" $
