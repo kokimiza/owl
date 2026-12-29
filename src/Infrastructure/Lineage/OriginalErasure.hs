@@ -40,6 +40,7 @@ import Steady.Ed25519 qualified as Ed
 import Domain.Book (BookId, TxHeader (..))
 import Domain.Book.State (bookEvidence, bookMembership)
 import Domain.Evidence qualified as Evidence
+import Domain.Event (DomainEvent (..))
 import Domain.Membership
     ( PeerId
     , memberSigningKey
@@ -445,7 +446,7 @@ signingSecret desk = case deskBook desk of
                 Left _ -> pure (Left ErasureSigningKeyUnavailable)
                 Right Nothing -> pure (Left ErasureSigningKeyUnavailable)
                 Right (Just raw) ->
-                    pure (maybe (Left ErasureSigningKeyUnavailable) Right (maybeCryptoError (Ed.secretKey raw)))
+                    pure (maybe (Left ErasureSigningKeyUnavailable) Right (maybeCryptoError (Ed.secretKey (BA.convert raw))))
 
 
 associatedData :: Desk -> KeyName -> ByteString
