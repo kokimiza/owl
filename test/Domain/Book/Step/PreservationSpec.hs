@@ -342,7 +342,7 @@ spec = describe "step for the preservation of evidence" $ do
                     [ e
                     | PreservationEvent e <- on base (write [ReleaseObligation (mkId 10) why (fromGregorian 2060 1 1)])
                     ]
-            released (fromGregorian 2060 1 1) `shouldSatisfy` all taken
+            released (fromGregorian 2060 1 1) `shouldSatisfy` all (not . taken)
             released (addDays 1 (fromGregorian 2027 3 1)) `shouldSatisfy` all notAllowed
             length events `shouldBe` 1
         it "is refused for a measure of a document or an obligation that is not there" $ do

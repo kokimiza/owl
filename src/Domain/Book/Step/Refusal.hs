@@ -4,6 +4,8 @@ module Domain.Book.Step.Refusal
     )
 where
 
+import Data.Time.Calendar (Day)
+
 import Domain.Actor.Approval (Operation)
 import Domain.Actor.Registry (ActorId, InvitationId)
 import Domain.Authority (Permission)
@@ -48,5 +50,9 @@ data Refusal
       KeepsOldKey
     | -- | 承認できる Owner がいるのに、復旧コードで別の人を Owner にしようとしている
       OwnerRemains
+    | -- | 知った日・確かめた日が、記録した日より後である（8.4節）
+      DatedAfterRecording Day
+    | -- | 確定した報告の基準の記録を、書いた人が知らなかった（8.4節）
+      UnknownReportBase
     | NotJudged DomainEvent
     deriving stock (Eq, Show)
