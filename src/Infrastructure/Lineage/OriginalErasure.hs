@@ -17,6 +17,7 @@ import Crypto.Error (maybeCryptoError)
 import Data.Aeson (Value, object, (.:), (.=))
 import Data.Aeson.RFC8785 (encodeCanonical)
 import Data.Aeson.Types (parseEither)
+import Data.Foldable (foldl')
 import Data.ByteArray.Encoding (Base (Base16), convertFromBase, convertToBase)
 import Data.ByteString (ByteString)
 import Data.List.NonEmpty (NonEmpty)
@@ -37,7 +38,7 @@ import Data.UUID.Types qualified as UUID
 import Steady.Ed25519 qualified as Ed
 
 import Domain.Book (BookId, TxHeader (..))
-import Domain.Book.State (bookMembership)
+import Domain.Book.State (bookEvidence, bookMembership)
 import Domain.Evidence qualified as Evidence
 import Domain.Membership
     ( PeerId
@@ -277,15 +278,20 @@ loadOriginalErasure desk lineage chronicle =
     recordAttachments lineage >>= \case
         Left _ -> pure (Left ErasureAttachmentStoreFailure)
         Right attachments -> do
-            let relevant = filter ((== erasureKind) . kind) attachments
-            decoded <- traverse (decodeAttachment desk chronicle) relevant
-            pure $ do
-                payloads <- sequence decoded
-                let
-                    seals = [seal | ErasureSealPayload seal <- payloads]
-                    locations = [location | ErasureLocationPayload location <- payloads]
-                withSeals <- foldl' applySeal (Right emptyOriginalErasure) seals
-                foldl' applyLocation withSeals locations
+            let
+                erasureAttachments = filter (T.isPrefixOf "owl/original-erasure/" . kind) attachments
+                relevant = filter ((== erasureKind) . kind) erasureAttachments
+            if length relevant /= length erasureAttachments
+                then pure (Left ErasureAttachmentMalformed)
+                else do
+                    decoded <- traverse (decodeAttachment desk chronicle) relevant
+                    pure $ do
+                        payloads <- sequence decoded
+                        let
+                            seals = [seal | ErasureSealPayload seal <- payloads]
+                            locations = [location | ErasureLocationPayload location <- payloads]
+                        withSeals <- foldl' applySeal (Right emptyOriginalErasure) seals
+                        foldl' applyLocation withSeals locations
     where
         applySeal result seal = do
             state <- result
@@ -391,7 +397,12 @@ validatePayload desk chronicle payload = case payload of
                     then pure (Left ErasureDeclarationMismatch)
                     else if not (declaresOriginal body chronicle)
                         then pure (Left ErasureDeclarationMismatch)
-                        else pure (Right payload)
+                        else case Evidence.findEvidence (sealEvidence body) (bookEvidence (chronicled chronicle)) of
+                            Just evidence
+                                | Evidence.artifactId (Evidence.originalArtifact evidence) /= sealArtifact body
+                                    || Evidence.artifactHash (Evidence.originalArtifact evidence) /= sealContentHash body ->
+                                    pure (Left ErasureDeclarationMismatch)
+                            _ -> pure (Right payload)
     ErasureLocationPayload _ -> pure (Right payload)
 
 
