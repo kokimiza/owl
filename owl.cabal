@@ -1564,6 +1564,8 @@ library
         ram,
         steady,
         eyrie,
+        eyrie:core,
+        eyrie:engine,
         directory,
         entropy,
         filepath,
