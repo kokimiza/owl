@@ -27,6 +27,7 @@ import Domain.Redaction (RedactionEvent (..), isRedacted)
 import Domain.Event (DomainEvent (..))
 import Domain.Membership (membershipEpoch)
 import Domain.Shared.Id (Id (..))
+import Domain.Storage.Location (LocationId)
 import Domain.OriginalErasure
 import Infrastructure.OpenBook.Redaction (pendingRedactions)
 import Infrastructure.OpenBook.Session
@@ -106,13 +107,18 @@ redactOriginalFile b disk confirmed evidence request = runExceptT do
                         Just holds -> pure (RedactionWaiting sealedBook holds)
                         Nothing -> do
                             local <- liftIO (localInput disk)
-                            (finished, results) <-
+                            outcome <-
                                 liftIO
                                     ( foldM
-                                        (eraseAndAttest disk local evidence sealBody)
-                                        (sealedBook, [])
+                                        ( \acc locationId -> case acc of
+                                            Left failure -> pure (Left failure)
+                                            Right current ->
+                                                eraseAndAttest disk local evidence sealBody current locationId
+                                        )
+                                        (Right (sealedBook, []))
                                         (Set.toAscList (sealLocations sealBody))
                                     )
+                            (finished, results) <- either throwError pure outcome
                             pure (RedactionDone finished results)
 
 
@@ -122,7 +128,13 @@ ensureSeal
     -> IO (Either OriginalError (OpenBook, OriginalErasureSealBody))
 ensureSeal b evidence =
     case findExisting of
-        [body] -> pure (Right (b, body))
+        [body] -> case (openedRepository b, openedLineage b, openedChronicle b) of
+            (Just book, Just lineage, Just chronicle) -> do
+                let desk = deskFor (openedKeys b) (openedPeer b) book
+                refreshErasureState b lineage chronicle desk >>= \\case
+                    Left failure -> pure (Left failure)
+                    Right refreshed -> pure (Right (refreshed, body))
+            _ -> pure (Left (ErasureSealProblem ErasureAttachmentStoreFailure))
         [] -> case (openedRepository b, openedLineage b, openedChronicle b) of
             (Just book, Just lineage, Just chronicle) ->
                 case declarationFor of
@@ -227,15 +239,15 @@ eraseAndAttest
     -> E.Evidence
     -> OriginalErasureSealBody
     -> (OpenBook, [(S.StorageLocation, Either StorageError ())])
-    -> S.LocationId
-    -> IO (OpenBook, [(S.StorageLocation, Either StorageError ())])
+    -> LocationId
+    -> IO (Either OriginalError (OpenBook, [(S.StorageLocation, Either StorageError ())]))
 eraseAndAttest disk local evidence body (b, results) locationId =
     case S.findLocation locationId (bookStorage (openedState b)) of
-        Nothing -> failLocation
+        Nothing -> pure (Left (ErasureLocationUnavailable locationId))
         Just location -> do
             erased <- eraseLocation b disk local evidence location
             case erased of
-                Left failure -> pure (b, results <> [(location, Left failure)])
+                Left failure -> pure (Right (b, results <> [(location, Left failure)]))
                 Right () ->
                     case (openedRepository b, openedLineage b, openedChronicle b) of
                         (Just book, Just lineage, Just chronicle) -> do
@@ -249,15 +261,13 @@ eraseAndAttest disk local evidence body (b, results) locationId =
                                 completed = OriginalLocationErased (sealId body) locationId attestation
                                 desk = deskFor (openedKeys b) (openedPeer b) book
                             appendLocationErased desk lineage chronicle body completed >>= \case
-                                Left _ -> pure (b, results <> [(location, Left ProviderFailure)])
+                                Left _ -> pure (Right (b, results <> [(location, Left ProviderFailure)]))
                                 Right updatedLineage ->
                                     refreshErasureState b updatedLineage chronicle desk >>= \case
-                                        Left _ -> pure (b, results <> [(location, Left ProviderFailure)])
+                                        Left failure -> pure (Left failure)
                                         Right updated ->
-                                            pure (updated, results <> [(location, Right ())])
-                        _ -> pure (b, results <> [(location, Left ProviderFailure)])
-    where
-        failLocation = pure (b, results)
+                                            pure (Right (updated, results <> [(location, Right ())]))
+                        _ -> pure (Left (ErasureSealProblem ErasureAttachmentStoreFailure))
 
 -- | 宣言した原本の実体を、まだ消せない理由。
 originalHolds :: OpenBook -> E.EvidenceId -> IO [ErasureHold]
