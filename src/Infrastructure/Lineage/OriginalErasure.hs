@@ -409,32 +409,37 @@ recordPeerReceipt desk lineage chronicle peer hello =
                         complete = Map.keysSet local == attachmentsHere greeting
                     if not active
                         then pure (Right False)
-                        else do
-                            state <- loadOriginalErasure desk lineage chronicle
-                            let marker = case (complete, state) of
-                                    (True, Right verified) -> checkpointOf verified
-                                    _ -> BS.replicate 72 0
-                            case peer of
-                                Id remote ->
-                                    case (deskBook desk, deskPeer desk) of
-                                        (Id book, Id localPeer) ->
-                                            writeCredential
-                                                (deskStore desk)
-                                                book
-                                                localPeer
-                                                (receiptLabel remote)
-                                                (BA.convert marker)
-                                                >>= \case
-                                                    Left _ -> pure (Left ErasureKeyUnavailable)
-                                                    Right () -> case (complete, state) of
-                                                        (True, Right verified) ->
-                                                            allPeersHaveSeals desk chronicle verified >>= \case
-                                                                False -> pure (Right True)
-                                                                True ->
-                                                                    initializeErasureCheckpoint desk verified >>= \case
-                                                                        Left failure -> pure (Left failure)
-                                                                        Right () -> pure (Right True)
-                                                        _ -> pure (Right False)
+                        else
+                            loadOriginalErasure desk lineage chronicle >>= \case
+                                Left failure -> writeReceipt (BS.replicate 72 0) (Left failure)
+                                Right loaded ->
+                                    checkErasureCheckpoint desk chronicle loaded >>= \case
+                                        Left ErasureCheckpointMissing ->
+                                            writeReceipt (if complete then checkpointOf loaded else BS.replicate 72 0) (Right loaded)
+                                        Left failure -> writeReceipt (BS.replicate 72 0) (Left failure)
+                                        Right verified ->
+                                            writeReceipt (if complete then checkpointOf verified else BS.replicate 72 0) (Right verified)
+    where
+        writeReceipt marker verified = case (peer, deskBook desk, deskPeer desk) of
+            (Id remote, Id book, Id localPeer) ->
+                writeCredential
+                    (deskStore desk)
+                    book
+                    localPeer
+                    (receiptLabel remote)
+                    (BA.convert marker)
+                    >>= \case
+                        Left _ -> pure (Left ErasureKeyUnavailable)
+                        Right () -> case verified of
+                            Right state | marker == checkpointOf state && marker /= BS.replicate 72 0 ->
+                                allPeersHaveSeals desk chronicle state >>= \case
+                                    False -> pure (Right True)
+                                    True ->
+                                        initializeErasureCheckpoint desk state >>= \case
+                                            Left failure -> pure (Left failure)
+                                            Right () -> pure (Right True)
+                            Left failure -> pure (Left failure)
+                            _ -> pure (Right False)
 
 allPeersHaveSeals :: Desk -> Chronicle -> OriginalErasureState -> IO Bool
 allPeersHaveSeals desk chronicle state = null <$> peersWithoutSeals desk chronicle state
