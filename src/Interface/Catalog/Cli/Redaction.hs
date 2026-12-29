@@ -42,6 +42,7 @@ data RedactionText
     | DeclaredText Int
     | PendingText
     | WaitingDevicesText Text
+    | WaitingErasureSealText Text
     | WaitingBranchesText
     | WaitingKeptText
     | WaitingFileText
@@ -73,6 +74,7 @@ redactionText lang = \case
     DeclaredText count -> declared locale count
     PendingText -> pending locale
     WaitingDevicesText devices -> waitingDevices locale devices
+    WaitingErasureSealText devices -> waitingErasureSeal locale devices
     WaitingBranchesText -> waitingBranches locale
     WaitingKeptText -> waitingKept locale
     WaitingFileText -> waitingFile locale

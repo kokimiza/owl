@@ -39,6 +39,7 @@ holdLines lang state = \case
     where
         reason = \case
             AwaitsDevices peers -> WaitingDevicesText (T.intercalate listSeparator (map peerText (toList peers)))
+            AwaitsErasureSeal peers -> WaitingErasureSealText (T.intercalate listSeparator (map peerText (toList peers)))
             BranchesRemain -> WaitingBranchesText
             MustBeKept _ -> WaitingKeptText
         peerText = displayIdAmong (map memberPeer (findAllMembers (bookMembership state)))

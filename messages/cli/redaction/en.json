@@ -64,6 +64,12 @@
     },
     "text": "Waiting for these devices to receive the redaction: {devices}. Syncing moves it on. If a device is no longer used, revoke it with owl peer revoke."
   },
+  "waitingErasureSeal": {
+    "$params": {
+      "devices": "Text"
+    },
+    "text": "Waiting for these devices to receive and verify the original erasure seal: {devices}. Syncing moves it on."
+  },
   "waitingBranches": {
     "text": "Waiting for the diverged records to be merged (see owl sync conflicts)."
   },
