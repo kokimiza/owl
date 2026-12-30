@@ -238,6 +238,17 @@ spec = describe "step for journals" $ do
             both = outcomeIn [1, 2] same
             onSame = decided same . map journal
             back n target = Journal.Reverse target (mkId n) (day 2027 1 20) why
+        it "checks both complete reversals in a single record and rejects a truncated second operation" do
+            let
+                firstReversal = onSame [back 11 (mkId 1)]
+                secondReversal = onSame [back 12 (mkId 3)]
+                events = firstReversal <> secondReversal
+                accepted = put same (3, [1, 2], events)
+            fmap judgedBook accepted `shouldBe` Right (foldl' applyEvent (judgedBook same) events)
+            put same (3, [1, 2], firstReversal <> take 1 secondReversal)
+                `shouldSatisfy` \case
+                    Left (DecidedOtherwise rejected _) -> [rejected] == take 1 secondReversal
+                    _ -> False
         it "asks when one entry is reversed twice" $
             both (onSame [back 11 (mkId 1)]) (onSame [back 12 (mkId 1)]) `shouldBe` Right Chosen
         it "takes the reversal of one entry beside another entry" $

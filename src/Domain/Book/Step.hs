@@ -22,7 +22,6 @@ where
 import Control.Monad (foldM, guard, unless, when)
 import Data.Bifunctor (bimap, first)
 import Data.Foldable (toList, traverse_)
-import Data.List (tails)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map.Strict (Map)
 import Data.Maybe (isJust, isNothing, listToMaybe)
@@ -237,7 +236,7 @@ judge at event following judged = case event of
         Clashes cell -> Left (OverwritesUnknown cell)
         Repeats kept -> (\state -> (judged {judgedBook = state, judgedWriters = kept}, following)) <$> repeated
         Outrun kept -> Right (judged {judgedWriters = kept}, following)
-        Writes _
+        Writes kept
             | isAlreadyThere event book -> Right (judged, following)
             | otherwise -> case event of
                 ClearingEvent (Clearing.ClearingRecorded c) -> (,following) <$> judgeClearing at c judged
@@ -248,20 +247,20 @@ judge at event following judged = case event of
                             Right
                             (redecided at known knewTransaction judged event following book)
                     again <- first NotAllowed (decideAgain book)
-                    unless (isStartOf book again recorded) (Left (DecidedOtherwise event again))
+                    (more, remaining) <-
+                        maybe (Left (DecidedOtherwise event again)) Right (matchOperation book again event following)
                     checkOthers
-                    let
-                        (mine, remaining) = splitAt (length again) (zip recorded (drop 1 (tails recorded)))
-                    traverse_ (checkSettled . fst) mine
-                    next <- foldM (reflect at) judged mine
-                    pure (next, map fst remaining)
+                    checkSettled event
+                    traverse_ (checkSettled . fst) more
+                    -- 先頭は同じ書き手・同じ後続列で照合済み。後続だけは一件ずつ反映後の状態で調べる。
+                    next <- foldM (reflect at) (written judged event kept) more
+                    pure (next, remaining)
     where
         book = judgedBook judged
         -- 端末と利用者は、帳簿の状態ではなく、名簿と権限の状態から引く
         personnel = do
             checkPersonnel at (Settings.bookId <$> bookIdentity book) event following (judgedDirectory judged)
             pure (judged {judgedDirectory = writeDown at event (judgedDirectory judged)}, following)
-        recorded = event : following
         known = knowledgeOf at (judgedWriters judged)
         -- 帳簿にあるかではなく、書いた者が知っていたかを見る。前者は、当てた順で答えが変わる
         knewTransaction tx = maybe False (knows at) (Map.lookup tx (judgedTransactions judged))
@@ -332,12 +331,31 @@ judge at event following judged = case event of
             Fact.DefaultedToRecordedDay day -> day
 
 
--- | やり直した判断のイベントが、記録の先頭に並んでいるか。何も決まらなければ、記録と違うとみなす。
-isStartOf :: BookState -> [DomainEvent] -> [DomainEvent] -> Bool
-isStartOf book again recorded = not (null again) && length matching == length again && and matching
+{- | 判断と記録の先頭が一致したら、同じ操作の残りと次の操作を分ける。
+上書きの判定には、各イベントに続く元の列をそのまま渡す。
+-}
+matchOperation
+    :: BookState
+    -> [DomainEvent]
+    -> DomainEvent
+    -> [DomainEvent]
+    -> Maybe ([(DomainEvent, [DomainEvent])], [DomainEvent])
+matchOperation _ [] _ _ = Nothing
+matchOperation book (mine : more) event following = do
+    guard (same mine event)
+    match more following
     where
-        matching = zipWith isSame again recorded
-        isSame mine theirs = isSameEvent mine theirs || isSameReversal book mine theirs
+        same a b = isSameEvent a b || isSameReversal book a b
+        match [] rest = Just ([], rest)
+        match (_ : _) [] = Nothing
+        match (a : as) (b : bs) = do
+            guard (same a b)
+            (matched, rest) <- match as bs
+            pure ((b, bs) : matched, rest)
+
+
+written :: Judged c -> DomainEvent -> Writers c -> Judged c
+written judged event kept = judged {judgedBook = applyEvent (judgedBook judged) event, judgedWriters = kept}
 
 
 -- | 判断を終えたイベントを状態に反映し、書いた者を控える。
@@ -348,7 +366,7 @@ reflect at judged (event, following) = case claim at following event (judgedWrit
     Repeats kept ->
         Right judged {judgedBook = adoptWording event (judgedBook judged), judgedWriters = kept}
     Outrun kept -> Right judged {judgedWriters = kept}
-    Writes kept -> Right judged {judgedBook = applyEvent (judgedBook judged) event, judgedWriters = kept}
+    Writes kept -> Right (written judged event kept)
 
 
 judgeDistinction
@@ -357,13 +375,13 @@ judgeDistinction at judged distinction = case claim at [] event (judgedWriters j
     Clashes cell -> Left (OverwritesUnknown cell)
     Repeats kept -> Right judged {judgedWriters = kept}
     Outrun kept -> Right judged {judgedWriters = kept}
-    Writes _ -> do
+    Writes kept -> do
         case distinction of
             Journal.EntriesDistinguished a (b :| _) _
                 | problems@(_ : _) <- Journal.validateDistinction (bookLedger (judgedBook judged)) a b ->
                     Left (NotAllowed (map BookJournalError problems))
             _ -> Right ()
-        reflect at judged (event, [])
+        Right (written judged event kept)
     where
         event = JournalEvent distinction
 
