@@ -81,7 +81,7 @@ statusView  :: Maybe DateRange -> Day -> BookState -> StatusView        -- owl s
 | CHK-PRS-02 | 法定保存の評価が `NonCompliant` | Warning | FR-PRS-005 |
 | CHK-PRS-03 | 法定保存の評価が `NeedsReview`・`NotEvaluated`、または規則の版の更新で再評価していない | Not Checked | FR-PRS-005, FR-RUL-004 |
 | CHK-PRS-04 | 保存期限を過ぎた原本（削除の候補。自動では削除しない） | Info | FR-RET-004 |
-| CHK-PRS-05 | 適合・対象外と評価したが、今の前提では成り立たない証憑（6.20.4） | Warning（時刻がなければ Not Checked） | FR-PRS-005, FR-STG-003。`owl check`・`owl status`・締めの検査では評価する。締めの本文に記録された結果が正しいかの照合は未実装（記録の見出しの時刻を`step`に渡していない） |
+| CHK-PRS-05 | 適合・対象外と評価したが、今の前提では成り立たない証憑（6.20.4） | Warning（時刻がなければ Not Checked） | FR-PRS-005, FR-STG-003。`owl check`・`owl status`・締めの検査では評価する。締めの本文は署名した記録の時刻と祖先の状態で再計算して照合する |
 | CHK-STG-01 | 到達できない保存先（確認日時を示す） | Warning | FR-STG-003 |
 | CHK-STG-02 | 保存先の保持機能が未確認 | Info | FR-STG-006 |
 | CHK-STG-03 | 保存先にあるがどの Tx からも参照されない原本（取込の中断の残骸、9.12.2） | Info | INV-014 |
