@@ -157,7 +157,7 @@ recordAttachments at (OpenLineage _ _) =
 
 
 -- | 付帯物名も含めて読む。相手が同じ抹消証明を持つか確かめるために使う。
-recordAttachmentsNamed :: Store -> OpenLineage -> IO (Either Trouble (Map Eyrie.Name.Name Attachment))
+recordAttachmentsNamed :: Store -> OpenLineage -> IO (Either Trouble (Map Eyrie.Name Attachment))
 recordAttachmentsNamed at (OpenLineage _ _) =
     first NotAttached . fmap attachedOnes <$> attachedTo at
 
