@@ -4,12 +4,13 @@
 開き直して状態を読む時間・メモリを測る。旧い保存は @owl-scale@ で同じ件数を測って比べる。
 
 使い方：@cabal bench owl-lineage-scale --benchmark-options="100000"@。件数は第 1 引数（既定 10000）。
+件数の後に @--retained@ を付けると、照会の代わりに2回開き、2回目の保持量を測る。
 鍵はメモリ上の置き場に置くので、OS の資格情報ストアの時間は含まない。生成と測定は
 同じプロセスの中で行う。
 -}
 module Main (main) where
 
-import Control.Exception (evaluate)
+import Control.Exception (bracket, evaluate)
 import Control.Monad (foldM, when)
 import Data.Foldable (toList)
 import Data.List (sort)
@@ -17,8 +18,16 @@ import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
 import Data.Maybe (fromMaybe)
 import Data.Time.Calendar (addDays, fromGregorian)
 import Eyrie (localStore)
+import Foreign.StablePtr (freeStablePtr, newStablePtr)
 import GHC.Clock (getMonotonicTime)
-import GHC.Stats (getRTSStats, getRTSStatsEnabled, max_live_bytes, max_mem_in_use_bytes)
+import GHC.Stats
+    ( gc
+    , gcdetails_live_bytes
+    , getRTSStats
+    , getRTSStatsEnabled
+    , max_live_bytes
+    , max_mem_in_use_bytes
+    )
 import System.Environment (getArgs)
 import System.Exit (ExitCode (..))
 import System.FilePath (takeDirectory)
@@ -58,15 +67,15 @@ main = do
     args <- getArgs
     let
         count = fromMaybe 10000 (readMaybe =<< safeHead args)
-    measureIn count
+    measureIn count ("--retained" `elem` args)
     where
         safeHead = \case
             x : _ -> Just x
             [] -> Nothing
 
 
-measureIn :: Int -> IO ()
-measureIn count = making \made -> do
+measureIn :: Int -> Bool -> IO ()
+measureIn count retained = making \made -> do
     (generated, (state, held)) <- timed (generating made count)
     printf "generated %d purchases in %.1f s\n" count generated
     memorySoFar "generation"
@@ -82,17 +91,20 @@ measureIn count = making \made -> do
             ((state', held'), [])
             [1 .. 5 :: Int]
     printf "append one purchase: median %.3f s\n" (median (map fst samples))
-    case samples of
-        (_, entry) : _ -> measureCommands made entry
-        [] -> fail "no sample entry"
-    memorySoFar "commands"
-    opens <- traverse (const (openOnce made)) [1 .. 5 :: Int]
-    printf
-        "open: median %.2f s, read: median %.2f s\n"
-        (median (map fst opens))
-        (median (map snd opens))
-    performMajorGC
-    memorySoFar "reopens"
+    if retained
+        then measureRetained made
+        else do
+            case samples of
+                (_, entry) : _ -> measureCommands made entry
+                [] -> fail "no sample entry"
+            memorySoFar "commands"
+            opens <- traverse (const (openOnce made)) [1 .. 5 :: Int]
+            printf
+                "open: median %.2f s, read: median %.2f s\n"
+                (median (map fst opens))
+                (median (map snd opens))
+            performMajorGC
+            memorySoFar "reopens"
     where
         kinds = [TrialBalance, BalanceSheet, IncomeStatement]
 
@@ -224,13 +236,33 @@ measureCommands made entry = do
     measure "trace" ["trace", T.unpack entry]
 
 
+-- | 写しを作る初回の結果は捨て、2回目の帳簿を保持したまま、履歴を読む前に測る。
+measureRetained :: Made -> IO ()
+measureRetained made = do
+    performMajorGC
+    (first, _) <- timed (openMeasured made)
+    printf "first open: %.3f s\n" first
+    performMajorGC
+    (second, opened) <- timed (openMeasured made)
+    -- 計測のために履歴の読込や生成に使った机まで生かさず、開いた帳簿だけを GC の根にする。
+    stats <- bracket (newStablePtr opened) freeStablePtr \_ -> do
+        performMajorGC
+        getRTSStats
+    printf
+        "reopen: %.3f s, live after major GC: %d MiB\n"
+        second
+        (gcdetails_live_bytes (gc stats) `div` (1024 * 1024))
+
+
+openMeasured :: Made -> IO OpenLineage
+openMeasured made =
+    openLineage (organization made) (desk made) (localStore (folder made))
+        >>= either (fail . show) pure
+
+
 openOnce :: Made -> IO (Double, Double)
 openOnce made = do
-    (opening, opened) <-
-        timed
-            ( openLineage (organization made) (desk made) (localStore (folder made))
-                >>= either (fail . show) pure
-            )
+    (opening, opened) <- timed (openMeasured made)
     (readingTime, _) <-
         timed do
             reading <- readBook (desk made) opened >>= either (fail . show) pure
