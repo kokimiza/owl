@@ -71,6 +71,8 @@ runOriginals lang subject exe keys peer root directory action =
             BadStorageConfig -> failed [errStorageConfigText lang]
             InvalidPeriod -> failed [errInvalidPeriodText lang]
             OutputMismatch -> failed [errOutputMismatchText lang]
+            ErasureSealProblem _ -> failed [errErasureSealText lang]
+            ErasureLocationUnavailable _ -> failed [errErasureLocationUnavailableText lang]
         run b = case action of
             AddElectronic file kind day total name -> do
                 let

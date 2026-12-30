@@ -96,6 +96,37 @@ attempted ledger command = either (const ledger) (foldl' applyEvent ledger) (dec
 
 spec :: Spec
 spec = do
+    it "J4 preserves all line violations in serial order across batch boundaries" $
+        forAll (elements [0, 2, 63, 64, 127, 128, 129, 511, 512, 513, 1025]) \count ->
+            forAll (vectorOf count (elements [equipment, sgaGroup, aid 777])) \accounts ->
+                let
+                    ls = [line a Debit 1 | a <- accounts]
+                    expected (n, a)
+                        | a == sgaGroup = [AggregateAccountOnLine n a]
+                        | a == aid 777 = [UnknownAccountOnLine n a]
+                        | otherwise = []
+                in
+                    case createDraftEntry (eid 1) (purchase {diLines = ls}) of
+                        Left problems -> counterexample (show problems) False
+                        Right e ->
+                            validatePostingLines ctx e === (validateBalance e <> concatMap expected (zip [1 ..] accounts))
+
+    it "FR-JNL-013 receiving defers manual duplicates but still reports them after integration" do
+        let
+            receiving = ctx {occasion = Receiving}
+            ledger = given (posted (eid 1) purchase <> [CreateDraft (eid 2) purchase])
+        events <- either (fail . show) pure (decide receiving (Post (eid 2) []) ledger)
+        let
+            integrated = foldl' applyEvent ledger events
+        findPossibleDuplicates integrated (findActiveEntries integrated) `shouldBe` [[eid 1, eid 2]]
+
+    it "J7 receiving still rejects a reused posting key" do
+        let
+            d = fromDecision 1 "dec:1:1" purchase
+            ledger = given (posted (eid 1) d <> [CreateDraft (eid 2) d])
+        decide ctx {occasion = Receiving} (Post (eid 2) []) ledger
+            `shouldBe` Left [DuplicatePostingKey (PostingKey "dec:1:1") (eid 1)]
+
     describe "FR-JNL-013 会計日と転記キーから引いた有効な仕訳" $
         it "下書き・編集・破棄・転記・取消をどう並べても、全件から選んだものと同じになる" $
             checkCoverage $

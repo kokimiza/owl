@@ -20,7 +20,7 @@ import Control.Monad (void, when)
 import Data.ByteString (ByteString)
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
 import Data.Maybe (isJust, isNothing)
-import Eyrie (ShareFailure (..), commitIdBytes, localStore, summary)
+import Eyrie (ShareFailure (..), Warning (ErasureUnchecked), commitIdBytes, localStore, summary)
 import System.Directory (doesDirectoryExist)
 
 import Data.ByteArray qualified as BA
@@ -47,8 +47,9 @@ import Infrastructure.Engine (SyncHandler (..))
 import Infrastructure.Lineage.Attesting (Registration (..), registrationOf)
 import Infrastructure.Lineage.Chronicle (Chronicle (..))
 import Infrastructure.Lineage.Exchange (answering, greeting, receiving, settling)
+import Infrastructure.Lineage.OriginalErasure (recordPeerReceipt)
 import Infrastructure.Lineage.Recording
-    ( Notice (MergeFailed)
+    ( Notice (MergeFailed, StorageNotice)
     , OpenLineage (..)
     , Trouble (..)
     , noticed
@@ -169,7 +170,7 @@ bookSyncHandler keys root peer actor = do
             opened <- openedRecord
             case opened of
                 Nothing -> pure ([], False)
-                Just (book, held, _) -> do
+                Just (book, held, chronicle) -> do
                     parcels <- newIORef []
                     answered <-
                         answering
@@ -181,6 +182,17 @@ bookSyncHandler keys root peer actor = do
                     case answered of
                         Right notices -> do
                             accumulate state notices
+                            receipt <-
+                                recordPeerReceipt
+                                    (localStore (recordFolder root))
+                                    (deskFor keys peer book)
+                                    held
+                                    chronicle
+                                    (Id from)
+                                    hello
+                            case receipt of
+                                Left _ -> accumulate state [StorageNotice (ErasureUnchecked 1)]
+                                Right _ -> pure ()
                             scheduleSettling state
                             (,False) <$> readIORef parcels
                         Left (NotShared NotServed) -> pure ([], True)

@@ -6,21 +6,56 @@ module Infrastructure.Originals.Redact
     )
 where
 
-import Control.Monad (forM)
-import Control.Monad.Except (runExceptT)
+import Control.Monad (foldM)
+import Control.Monad.Except (runExceptT, throwError)
 import Control.Monad.IO.Class (liftIO)
 import Data.List.NonEmpty (NonEmpty, nonEmpty)
+import Data.Time.Clock (getCurrentTime)
+import Eyrie (Store, localStore)
 import System.Directory (removeFile)
 
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 import Data.Text qualified as T
+import Eyrie qualified
 import Steady.Utf8 qualified as Utf8
 
 import Application.Command.Evidence.RedactOriginal (redactOriginal)
 import Application.Port.Evidence.RedactOriginal (RedactOriginalRequest (..))
-import Domain.Book (bookRedactions, bookStorage)
-import Domain.Redaction (isRedacted)
-import Infrastructure.OpenBook.Redaction (ErasureHold, pendingRedactions)
+import Domain.Authority.Recorded (Name (DeviceName))
+import Domain.Book (TxHeader (..), bookRedactions, bookStorage)
+import Domain.Book.Erasure
+    ( ErasureHold (..)
+    , ErasureTarget (..)
+    , declaredErasures
+    , erasureHolds
+    , erasureTarget
+    , erasureTx
+    )
+import Domain.Book.State (bookMembership, bookOriginalErasure, withOriginalErasure)
+import Domain.Event (DomainEvent (..))
+import Domain.Membership (Member (..), findAllMembers, membershipEpoch)
+import Domain.OriginalErasure
+import Domain.Redaction (RedactionEvent (..), isRedacted)
+import Domain.Shared.Id (Id (..))
+import Domain.Storage.Location (LocationId)
+import Infrastructure.Lineage.Application (txOf)
+import Infrastructure.Lineage.Attesting (principalNamed)
+import Infrastructure.Lineage.Chronicle (Chronicle (..))
+import Infrastructure.Lineage.KeyRing (Desk)
+import Infrastructure.Lineage.OriginalErasure
+    ( OriginalErasureCodecError (..)
+    , appendLocationErased
+    , appendSeal
+    , checkErasureCheckpoint
+    , loadOriginalErasure
+    , peersWithoutSeals
+    , sealBodyFor
+    )
+import Infrastructure.Lineage.Recording (OpenLineage (..))
+import Infrastructure.OpenBook.Redaction (pendingRedactions)
 import Infrastructure.OpenBook.Session
+import Infrastructure.OpenBook.Session.Lineage (deskFor, recordFolder)
 import Infrastructure.Originals.Operation
 import Infrastructure.Originals.Provider
 import Infrastructure.Originals.Read
@@ -31,6 +66,10 @@ import Infrastructure.Store.Tx (PendingRedaction (WaitingOriginal))
 
 import Domain.Evidence qualified as E
 import Domain.Storage qualified as S
+
+
+lineageStore :: OpenBook -> Store
+lineageStore b = localStore (recordFolder (openedRoot b))
 
 
 -- | 原本の例外的な削除の結果。所在ごとに、消せたか、消せなかった理由を持つ。
@@ -59,31 +98,229 @@ redactOriginalFile
 redactOriginalFile b disk confirmed evidence request = runExceptT do
     let
         state = openedState b
-        copies = S.findLocationsOf (E.evidenceId evidence) (bookStorage state)
+        evidenceId = E.evidenceId evidence
+        artifact = E.artifactId (E.originalArtifact evidence)
+        copies = S.findLocationsOf evidenceId (bookStorage state)
         useCase env st = redactOriginal env st request
-        declared = isRedacted (E.artifactId (E.originalArtifact evidence)) (bookRedactions state)
+        declared = isRedacted artifact (bookRedactions state)
+        sealed =
+            any
+                (\body -> sealEvidence body == evidenceId && sealArtifact body == artifact)
+                (sealsOf (bookOriginalErasure state))
     saved <-
-        case (declared, confirmed) of
+        case (declared || sealed, confirmed) of
             (True, _) -> pure b
             (False, True) -> fst <$> commit (runUseCase b useCase)
             (False, False) -> b <$ commit (planUseCase b useCase)
-    if confirmed
-        then do
-            held <- liftIO (originalHolds saved (E.evidenceId evidence))
+    if not confirmed
+        then pure (RedactionPlanned copies)
+        else do
+            held <- liftIO (originalHolds saved evidenceId)
             case nonEmpty held of
                 Just holds -> pure (RedactionWaiting saved holds)
                 Nothing -> do
-                    local <- liftIO (localInput disk)
-                    RedactionDone saved
-                        <$> liftIO (forM copies \l -> (l,) <$> eraseLocation saved disk local evidence l)
-        else pure (RedactionPlanned copies)
+                    (sealedBook, sealBody) <- liftIO (ensureSeal saved evidence) >>= either throwError pure
+                    waiting <- liftIO (erasureReceiptHolds sealedBook)
+                    case nonEmpty waiting of
+                        Just holds -> pure (RedactionWaiting sealedBook holds)
+                        Nothing -> do
+                            local <- liftIO (localInput disk)
+                            outcome <-
+                                liftIO
+                                    ( foldM
+                                        ( \acc locationId -> case acc of
+                                            Left failure -> pure (Left failure)
+                                            Right current ->
+                                                eraseAndAttest disk local evidence sealBody current locationId
+                                        )
+                                        (Right (sealedBook, []))
+                                        (Set.toAscList (sealLocations sealBody))
+                                    )
+                            (finished, results) <- either throwError pure outcome
+                            pure (RedactionDone finished results)
+
+
+ensureSeal
+    :: OpenBook
+    -> E.Evidence
+    -> IO (Either OriginalError (OpenBook, OriginalErasureSealBody))
+ensureSeal b evidence =
+    case findExisting of
+        [body] -> case (openedRepository b, openedLineage b, openedChronicle b) of
+            (Just book, Just lineage, Just chronicle) -> do
+                let
+                    desk = deskFor (openedKeys b) (openedPeer b) book
+                refreshErasureState b lineage chronicle desk >>= \case
+                    Left failure -> pure (Left failure)
+                    Right refreshed -> pure (Right (refreshed, body))
+            _ -> pure (Left (ErasureSealProblem ErasureAttachmentStoreFailure))
+        [] -> case (openedRepository b, openedLineage b, openedChronicle b) of
+            (Just book, Just lineage, Just chronicle) ->
+                case declarationFor of
+                    Just (declaration, digest, locations) -> do
+                        now <- getCurrentTime
+                        let
+                            body =
+                                sealBodyFor
+                                    book
+                                    evidenceId
+                                    artifact
+                                    (E.contentHash evidence)
+                                    declaration
+                                    digest
+                                    locations
+                            attestation =
+                                OriginalErasureAttestation
+                                    (Id (openedPeer b))
+                                    (membershipEpoch (bookMembership state))
+                                    now
+                            seal = OriginalErasureSeal body attestation
+                            desk = deskFor (openedKeys b) (openedPeer b) book
+                        appendSeal (lineageStore b) desk lineage chronicle seal >>= \case
+                            Left failure -> pure (Left (ErasureSealProblem failure))
+                            Right updatedLineage ->
+                                refreshErasureState b updatedLineage chronicle desk >>= \case
+                                    Left failure -> pure (Left failure)
+                                    Right updated -> pure (Right (updated, body))
+                    Nothing -> pure (Left (ErasureSealProblem ErasureDeclarationMismatch))
+            _ -> pure (Left (ErasureSealProblem ErasureAttachmentStoreFailure))
+        _ -> pure (Left (ErasureSealProblem ErasureDeclarationMismatch))
+    where
+        evidenceId = E.evidenceId evidence
+        artifact = E.artifactId (E.originalArtifact evidence)
+        state = openedState b
+        findExisting =
+            [ body
+            | body <- sealsOf (bookOriginalErasure state)
+            , sealEvidence body == evidenceId
+            , sealArtifact body == artifact
+            ]
+        declarationFor = case [ (erasureTx erasure, digest, Set.fromList locations)
+                              | erasure <- declaredErasures (openedTxHistory b)
+                              , erasureTarget erasure == ErasesOriginal evidenceId
+                              , Just digest <- [Map.lookup (erasureTx erasure) (openedHistory b)]
+                              , (header, events) <- openedTxHistory b
+                              , txId header == erasureTx erasure
+                              , RedactionEvent (OriginalRedacted e a _ _ locations) <- events
+                              , e == evidenceId
+                              , a == artifact
+                              ] of
+            [one] -> Just one
+            _ -> Nothing
+
+
+refreshErasureState
+    :: OpenBook
+    -> OpenLineage
+    -> Chronicle
+    -> Desk
+    -> IO (Either OriginalError OpenBook)
+refreshErasureState b lineage chronicle desk =
+    loadOriginalErasure (lineageStore b) desk lineage chronicle >>= \case
+        Left failure -> pure (Left (ErasureSealProblem failure))
+        Right erasures ->
+            checkErasureCheckpoint desk chronicle erasures >>= \case
+                Right verified -> pure (Right (updated verified))
+                Left ErasureCheckpointMissing ->
+                    pure (Right (updated (unconfirmOriginalErasure erasures)))
+                Left failure -> pure (Left (ErasureSealProblem failure))
+    where
+        updated erasures =
+            let
+                chronicle' =
+                    chronicle {
+                        chronicled = withOriginalErasure erasures (chronicled chronicle)
+                        }
+                state' = chronicled chronicle'
+            in
+                b {
+                    openedLineage = Just lineage
+                    , openedChronicle = Just chronicle'
+                    , openedState = state'
+                    }
+
+
+erasureReceiptHolds :: OpenBook -> IO [ErasureHold]
+erasureReceiptHolds b = case (openedRepository b, openedChronicle b) of
+    (Just book, Just chronicle) -> do
+        let
+            desk = deskFor (openedKeys b) (openedPeer b) book
+        missing <- peersWithoutSeals desk chronicle (bookOriginalErasure (openedState b))
+        pure (maybe [] (pure . AwaitsErasureSeal) (nonEmpty missing))
+    _ -> pure [BranchesRemain]
+
+
+eraseAndAttest
+    :: FilePath
+    -> Either StorageError S.StorageInput
+    -> E.Evidence
+    -> OriginalErasureSealBody
+    -> (OpenBook, [(S.StorageLocation, Either StorageError ())])
+    -> LocationId
+    -> IO (Either OriginalError (OpenBook, [(S.StorageLocation, Either StorageError ())]))
+eraseAndAttest disk local evidence body (b, results) locationId =
+    case S.findLocation locationId (bookStorage (openedState b)) of
+        Nothing -> pure (Left (ErasureLocationUnavailable locationId))
+        Just location -> do
+            erased <- eraseLocation b disk local evidence location
+            case erased of
+                Left failure -> pure (Right (b, results <> [(location, Left failure)]))
+                Right () ->
+                    case (openedRepository b, openedLineage b, openedChronicle b) of
+                        (Just book, Just lineage, Just chronicle) -> do
+                            now <- getCurrentTime
+                            let
+                                attestation =
+                                    OriginalLocationAttestation
+                                        (Id (openedPeer b))
+                                        (membershipEpoch (bookMembership (openedState b)))
+                                        now
+                                completed = OriginalLocationErased (sealId body) locationId attestation
+                                desk = deskFor (openedKeys b) (openedPeer b) book
+                            appendLocationErased (lineageStore b) desk lineage chronicle body completed >>= \case
+                                Left _ -> pure (Right (b, results <> [(location, Left ProviderFailure)]))
+                                Right updatedLineage ->
+                                    refreshErasureState b updatedLineage chronicle desk >>= \case
+                                        Left failure -> pure (Left failure)
+                                        Right updated ->
+                                            pure (Right (updated, results <> [(location, Right ())]))
+                        _ -> pure (Left (ErasureSealProblem ErasureAttachmentStoreFailure))
 
 
 -- | 宣言した原本の実体を、まだ消せない理由。
 originalHolds :: OpenBook -> E.EvidenceId -> IO [ErasureHold]
-originalHolds b evidence = do
-    waiting <- pendingRedactions b
-    pure (concat [holds | (WaitingOriginal e, holds) <- waiting, e == evidence])
+originalHolds b evidence = case (openedLineage b, openedChronicle b, openedRepository b) of
+    (Just (OpenLineage r _), Just chronicle, Just _) -> do
+        heard <- Eyrie.heardWitnesses r
+        let
+            witnessed = case heard of
+                Left _ -> Map.empty
+                Right summaries ->
+                    Map.fromList
+                        [ (memberPeer member, Set.map txOf (Eyrie.testifiedHeads summary))
+                        | member <- findAllMembers (bookMembership (chronicled chronicle))
+                        , memberRevokedAt member == Nothing
+                        , Just principal <- [principalNamed r (DeviceName (memberPeer member))]
+                        , Just summary <- [Map.lookup principal summaries]
+                        ]
+            history = transcript chronicle
+            declarations = declaredErasures history
+        pure $
+            concat
+                [ erasureHolds
+                    (Id (openedPeer b))
+                    witnessed
+                    history
+                    (openedDiverged b)
+                    (chronicled chronicle)
+                    declaration
+                | declaration <- declarations
+                , ErasesOriginal evidence' <- [erasureTarget declaration]
+                , evidence' == evidence
+                ]
+    _ -> do
+        waiting <- pendingRedactions b
+        pure (concat [holds | (WaitingOriginal e, holds) <- waiting, e == evidence])
 
 
 -- | 一つの所在の実体を消す。既になければ成功とみなす。

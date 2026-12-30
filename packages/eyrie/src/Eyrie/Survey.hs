@@ -221,7 +221,7 @@ surveying seen app ring at depth onDevice = go (5 :: Int)
         one name path bytes cover' = do
             let
                 (envelopes, cut) = envelopesIn path bytes
-            (failed, found') <- partitionEithers <$> traverse (drawnFrom name path) envelopes
+            (failed, found') <- partitionEithers <$> drawAll name path envelopes
             let
                 !drawn = Map.fromListWith together found'
                 !failures = failed <> foldMap (pure . Unreadable path) cut
@@ -232,22 +232,26 @@ surveying seen app ring at depth onDevice = go (5 :: Int)
             (!a, !next) <- act <$> readIORef seen
             a <$ writeIORef seen next
 
-        -- 次の封筒へ進む前に、本文を手放す
-        drawnFrom name path envelope = do
-            opened <- ExceptT (first KeysFailed <$> openOne ring name envelope)
-            case opened of
-                Opened _ c -> do
-                    drawn <-
-                        ExceptT
-                            ( first (\CallbackFailed -> CallbackThrew)
-                                <$> guarding (pure $! sketch app (Map.singleton path (valuesHeld (bodyOf c))) c)
-                            )
-                    shared <- lift (state' (`sharing` drawn))
-                    let
-                        !i = maybe (identityOf c) identity (outlined shared)
-                    pure (Right (i, shared))
-                Locked key -> pure (Left (NoKey path key))
-                Illegible !reason -> pure (Left (Unreadable path reason))
+        -- 順序に依存する共有と失敗の処理は元の順に行い、一組ごとに本文を手放す。
+        drawAll _ _ [] = pure []
+        drawAll name path (first' : more) = do
+            (batch, rest) <- ExceptT (first KeysFailed <$> openBatch ring name first' more)
+            here <- traverse (drawnFrom path) batch
+            (here <>) <$> drawAll name path rest
+
+        drawnFrom path = \case
+            Opened _ c -> do
+                drawn <-
+                    ExceptT
+                        ( first (\CallbackFailed -> CallbackThrew)
+                            <$> guarding (pure $! sketch app (Map.singleton path (valuesHeld (bodyOf c))) c)
+                        )
+                shared <- lift (state' (`sharing` drawn))
+                let
+                    !i = maybe (identityOf c) identity (outlined shared)
+                pure (Right (i, shared))
+            Locked key -> pure (Left (NoKey path key))
+            Illegible !reason -> pure (Left (Unreadable path reason))
 
         -- 識別を失っていたら、封筒の見出しから決める（設計書 4.6）
         guess paths = do

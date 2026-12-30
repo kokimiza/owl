@@ -11,6 +11,8 @@ import Test.QuickCheck hiding (total)
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 
+import Eyrie.Digest (standardMethods)
+import Eyrie.Envelopes (KeyRing (..), Opened (..), openBatch, openOne)
 import Eyrie.Failure
 import Eyrie.Format.Envelope
 import Eyrie.Format.Pack
@@ -37,6 +39,41 @@ spec = do
             unpad "abc\x81" `shouldBe` Nothing
             unpad (pad (BS.replicate 40 1) <> BS.replicate 40 0) `shouldBe` Nothing
             unpad (BS.dropEnd 1 (pad (BS.replicate 32 1))) `shouldBe` Nothing
+
+    describe "封筒をまとめて開く" do
+        let
+            ring =
+                KeyRing
+                    ( \record wanted -> pure (Right (if nameOfKey record theKey == Just wanted then Just theKey else Nothing))
+                    )
+                    standardMethods
+            outcome = \case
+                Opened _ c -> Right c
+                Locked key -> Left (Left key)
+                Illegible reason -> Left (Right reason)
+            each bytes = either (fail . show) (pure . outcome) =<< openOne ring theRecord bytes
+            batches [] = pure []
+            batches (x : xs) = do
+                (group, rest) <- openBatch ring theRecord x xs >>= either (fail . show) pure
+                length group `shouldSatisfy` (\n -> n >= 1 && n <= 16)
+                (map outcome group <>) <$> batches rest
+        it "照合の結果と失敗の順は、破損・別の鍵・別の記録が混じっても逐次と一致する" $
+            forAll (vectorOf 3 anyBody) \bodies -> ioProperty do
+                good <- traverse (either (fail . show) pure . sealedBytes) bodies
+                locked <- made (sealEnvelope ForCommit (aKey 9) theRecord (nameOf 9) (nonceOf 1) "別の鍵")
+                foreign' <- made (sealEnvelope ForCommit theKey otherRecord (nameOf 8) (nonceOf 2) "別の記録")
+                let
+                    mixed = good <> map (<> "x") good <> [locked, foreign', ""] <> good
+                    bytes = concat (replicate 6 good) <> mixed
+                serial <- traverse each bytes
+                concurrent <- batches bytes
+                pure (concurrent == serial)
+        it "大きな封筒を先読みせず、次の組に残す" $ forAll anyBody \body -> ioProperty do
+            good <- either (fail . show) pure (sealedBytes body)
+            let
+                large = good <> BS.replicate (256 * 1024) 0
+            (group, rest) <- openBatch ring theRecord good [large, good] >>= either (fail . show) pure
+            pure (length group == 1 && rest == [large, good])
 
     describe "封筒（FR-EYR-022〜026）" do
         it "用途と鍵と記録が同じときだけ開く" $ for_ [minBound .. maxBound] \purpose -> do

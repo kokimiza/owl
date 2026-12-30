@@ -9,6 +9,7 @@ import Domain.Book
 import Domain.Book.Account (AccountCommand (..), NewAccount (..))
 import Domain.Book.Step
 import Domain.Event
+import Domain.Shared.Check (CheckStatus (Warning), checkId, mkCheckResult)
 import Support.AppFixtures (bookCreated, proposed)
 import Support.Fixtures
 import Support.History
@@ -151,6 +152,32 @@ spec = describe "step for closings" $ do
             withoutChecks = \case
                 ClosingEvent (Closing.PeriodClosed c) -> ClosingEvent (Closing.PeriodClosed c {Entity.completedChecks = []})
                 other -> other
+            withoutPreservationCheck = \case
+                ClosingEvent (Closing.PeriodClosed c) ->
+                    ClosingEvent
+                        ( Closing.PeriodClosed
+                            c {
+                                Entity.completedChecks =
+                                    filter ((/= "CHK-PRS-05") . checkId) (Entity.completedChecks c)
+                                }
+                        )
+                other -> other
+            alteredPreservationCheck = \case
+                ClosingEvent (Closing.PeriodClosed c) ->
+                    ClosingEvent
+                        ( Closing.PeriodClosed
+                            c {
+                                Entity.completedChecks =
+                                    map
+                                        ( \result ->
+                                            if checkId result == "CHK-PRS-05"
+                                                then mkCheckResult "CHK-PRS-05" Warning []
+                                                else result
+                                        )
+                                        (Entity.completedChecks c)
+                                }
+                        )
+                other -> other
             approved = \case
                 ReportEvent event@(Report.ReportFinalized r)
                     | [approval] <-
@@ -196,6 +223,10 @@ spec = describe "step for closings" $ do
             put base (2, [1], tampered (reworked change)) `shouldSatisfy` isOtherwise
         put base (2, [1], tampered (reworked resealed)) `shouldSatisfy` either (const False) (const True)
         put base (2, [1], tampered withoutChecks) `shouldSatisfy` \case Left (MissedByClosing _) -> True; _ -> False
+        put base (2, [1], tampered withoutPreservationCheck)
+            `shouldSatisfy` \case Left (MissedByClosing _) -> True; _ -> False
+        put base (2, [1], tampered alteredPreservationCheck)
+            `shouldSatisfy` \case Left (MissedByClosing _) -> True; _ -> False
         put base (2, [1], tampered approved) `shouldSatisfy` \case Left (DecidedOtherwise _ _) -> True; _ -> False
 
     describe "再開" $ do

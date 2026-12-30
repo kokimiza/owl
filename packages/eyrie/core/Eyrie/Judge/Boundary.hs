@@ -177,23 +177,22 @@ judgeBoundary history standing
         -- 互いに取り上げ合うコミットは、どちらも境界の内側に置く（MB7）。
         -- 片方だけ外に置くと、届いた順で効く方が決まり、端末ごとに構成員が食い違う。
         -- 取り上げるだけのコミットに限る。裏書きには数えない（entitled は別に見る）。
-        mutualTaking n signed =
+        mutualTaking n signed m =
             takingOnly n
+                && m /= n
+                && takingOnly m
                 && author signed `Set.notMember` muted standing
-                && or
-                    [ origin (author other) `elem` targetsOf n
-                    | m <- IntMap.keys (effectiveControls standing)
-                    , m /= n
-                    , takingOnly m
-                    , Just other <- [signedBy =<< lineageAt history m]
-                    , origin (author other) /= origin (author signed)
-                    , author other `Set.notMember` muted standing
-                    , enrolledBeforeBoth (author signed) n m
-                    , enrolledBeforeBoth (author other) n m
-                    , origin (author signed) `elem` targetsOf m
-                    , not (isWithin history m n)
-                    , not (isWithin history n m)
-                    ]
+                && case signedBy =<< lineageAt history m of
+                    Nothing -> False
+                    Just other ->
+                        origin (author other) /= origin (author signed)
+                            && author other `Set.notMember` muted standing
+                            && enrolledBeforeBoth (author signed) n m
+                            && enrolledBeforeBoth (author other) n m
+                            && origin (author signed) `elem` targetsOf m
+                            && origin (author other) `elem` targetsOf n
+                            && not (isWithin history m n)
+                            && not (isWithin history n m)
         -- 両方の著者が、並行する前から登録されていたときだけ互いとみなす。
         -- 片方の系列で登録された主体が、もう片方を取り上げても、互いではない
         enrolledBeforeBoth principal n m = case numberOf history (enrolledIn principal) of
@@ -264,11 +263,13 @@ judgeBoundary history standing
                 record causes = maybe found (\some -> IntMap.insert n some found) (nonEmpty (Set.toList causes))
 
         causesOf found n signed
-            | mutualTaking n signed
-                && all (`IntMap.notMember` found) (parentNumbers history n) =
-                Set.empty
-            | otherwise = Set.unions (revokedCauses : withdrawnCauses)
+            | all (`IntMap.notMember` found) (parentNumbers history n) =
+                Set.filter (not . reciprocated) causes
+            | otherwise = causes
             where
+                -- 別の端末や復旧鍵からの失効は、相互の取り上げと並行していても効く。
+                causes = Set.unions (revokedCauses : withdrawnCauses)
+                reciprocated cause = maybe False (mutualTaking n signed) (numberOf history cause)
                 self = origin (author signed)
                 heard = if IntSet.member n (weighty standing) then enrolments else records
                 ids = idsIn history

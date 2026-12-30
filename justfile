@@ -14,14 +14,21 @@ export PYTHONUTF8 := "1"
 
 # hushway・shittaka を先にビルドする（owl の結合テストが起動する）。
 # ベンチはここでは作らない（設計書 13.17。計測は just bench が作る）
-build:
-    cargo build --locked --manifest-path {{cargo_manifest}} -p hushway -p shittaka
+build: companions
     cabal build all --disable-benchmarks
 
-test: build
+companions:
+    cargo build --locked --manifest-path {{cargo_manifest}} -p hushway -p shittaka
+
+# owl-test は build-tool-depends で owl 本体も作る。
+test: companions
     cargo nextest run --locked --manifest-path {{cargo_manifest}}
     cargo test --doc --locked --manifest-path {{cargo_manifest}}
     cabal test all --disable-benchmarks
+
+# 編集中の Haskell のテストだけを名前で選ぶ。全件は just test。
+focus $pattern: companions
+    cabal test owl:owl-test --disable-benchmarks --test-show-details=direct --test-option=--match --test-option="{{if os() == "windows" { "$env:pattern" } else { "$pattern" }}}"
 
 lint:
     cargo fmt --manifest-path {{cargo_manifest}} --check

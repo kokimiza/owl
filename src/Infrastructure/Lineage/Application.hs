@@ -33,6 +33,7 @@ import Domain.Actor.Registry (OrganizationId)
 import Domain.Authority (Standing (..))
 import Domain.Authority.Carried (Basis (..), Carried)
 import Domain.Authority.Key (mkRecordKeyName)
+import Domain.Book.RedactionScope (declaredValues)
 import Domain.Book.Settings (BookEvent (BookCreated), BookId, bookId)
 import Domain.Book.State (bookRedactions)
 import Domain.Book.Step
@@ -42,7 +43,9 @@ import Domain.Redaction (RedactionEvent (ValuesRedacted), isValueRedacted)
 import Domain.Shared.Digest (digestHex)
 import Domain.Shared.Id (Id (..), Kind (..))
 import Infrastructure.Codec.Compact
+import Infrastructure.Codec.Redactable (Slot (..), slotsOf)
 import Infrastructure.Codec.Remark
+import Infrastructure.Codec.Stored (toStored)
 import Infrastructure.Lineage.Ruling
 import Infrastructure.Lineage.Signing
 import Infrastructure.Lineage.Spoken
@@ -94,8 +97,15 @@ bookApplication book org chosen' =
             remark <- first RemarkUnreadable (fromRemark (about entry))
             Parts carried events erased <- arranged (spoken entry)
             traverse_ within events
-            checkErased state events erased
-            first Refused (step (standpointOf at (spokenBy entry) remark carried) events state)
+            checkErased (Eyrie.knows at) state events erased
+            first
+                Refused
+                ( stepWithRedactableSlots
+                    [(slotNumber slot, slotEvent slot, slotField slot) | slot <- slotsOf (map toStored events)]
+                    (standpointOf at (spokenBy entry) remark carried)
+                    events
+                    state
+                )
         within = \case
             MembershipEvent (OrganizationCreated i _ _ _ _) | i /= org -> Left FromElsewhere
             BookEvent (BookCreated created) | bookId created /= book -> Left FromElsewhere
@@ -138,14 +148,20 @@ arranged said'
 宣言と実体の削除は別の記録にする。全端末が宣言を受け取るまで待つためで、同じ記録で消すと、
 まだ宣言を受け取っていない端末の値まで戻らなくなる。
 -}
-checkErased :: Judged CommitId -> [DomainEvent] -> Set ValueRef -> Either Objection ()
-checkErased state events erased
+checkErased
+    :: (CommitId -> Bool) -> Judged CommitId -> [DomainEvent] -> Set ValueRef -> Either Objection ()
+checkErased knew state events erased
     | declares && not (Set.null erased) = Left ErasesOtherValues
     | all declared erased = Right ()
     | otherwise = Left ErasesOtherValues
     where
         declares = or [True | RedactionEvent (ValuesRedacted {}) <- events]
-        declared (ValueRef i n) = isValueRedacted (txOf i) n (bookRedactions (judgedBook state))
+        -- 並行した宣言や短縮した Tx ID の一致だけでは実体を消さない。
+        knownDeclarations = declaredValues [es | ((_, c), es) <- Map.toList (judgedOrder state), knew c]
+        declared (ValueRef i n) =
+            Map.lookup (txOf i) (judgedTransactions state) == Just i
+                && Set.member n (Map.findWithDefault Set.empty (txOf i) knownDeclarations)
+                && isValueRedacted (txOf i) n (bookRedactions (judgedBook state))
 
 
 -- | 書いた者の立場。どれも、eyrie が祖先だけから決めたもの。

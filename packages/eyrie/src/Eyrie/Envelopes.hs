@@ -7,6 +7,7 @@ module Eyrie.Envelopes
     , ringOf
     , Opened (..)
     , openOne
+    , openBatch
     , resealed
     , fresh
     )
@@ -15,7 +16,9 @@ where
 import Crypto.Random (getRandomBytes)
 import Data.ByteString (ByteString)
 import Data.IORef
+import GHC.Conc (par)
 
+import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 
 import Eyrie.Application
@@ -90,10 +93,47 @@ openOne ring inRecord envelope = case readHeader envelope of
                 Left failure -> pure (Left failure)
                 Right Nothing -> shut (Locked (headerKey header))
                 Right (Just key) ->
-                    pure
-                        (Right (either Illegible (Opened key) (openCommit (computable ring) key inRecord envelope)))
+                    pure (Right (openWith ring inRecord key envelope))
     where
         shut = pure . Right
+
+
+openWith :: KeyRing -> RecordName -> RecordKey -> ByteString -> Opened
+openWith ring record key = either Illegible (Opened key) . openCommit (computable ring) key record
+
+
+{- | 同じ記録・同じ鍵の連続した封筒だけを先に開く。鍵は一操作中は同じものを使う（'keyRing'）。
+見出しは並列化できる範囲を決めるだけで、認証・本文と値の照合は一件ずつ 'openCommit' で行う。
+次の鍵の取得や利用側の判断は先取りしない。先読みする件数と暗号文の総量の両方を制限する。
+-}
+openBatch
+    :: KeyRing
+    -> RecordName
+    -> ByteString
+    -> [ByteString]
+    -> IO (Either KeyFailure ([Opened], [ByteString]))
+openBatch ring record first' more = fmap group <$> openOne ring record first'
+    where
+        group firstOpened@(Opened key _)
+            | Just wanted <- nameOfKey record key =
+                let
+                    (batch, later) = collect wanted (15 :: Int) (256 * 1024) more
+                    results = map (openWith ring record key) batch
+                in
+                    foldr par (firstOpened : results, later) results
+        group other = ([other], more)
+        collect wanted remaining budget rest@(bytes : later)
+            | remaining > 0
+            , BS.length bytes <= budget
+            , Right header <- readHeader bytes
+            , headerRecord header == record
+            , headerKey header == wanted =
+                let
+                    (batch, after) = collect wanted (remaining - 1) (budget - BS.length bytes) later
+                in
+                    (bytes : batch, after)
+            | otherwise = ([], rest)
+        collect _ _ _ [] = ([], [])
 
 
 {- | 当てはまる名前の封筒だけを開き、変えるものがあれば、元と同じ鍵で封をし直す。中身を確かめたコミットと、置き換える封筒を

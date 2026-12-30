@@ -244,6 +244,19 @@ spec = describe "写し" do
         (r, _) <- onDisk disk \store -> openRecord throwing custodian store >>= either (fail . show) (pure . result)
         answers r `shouldBe` answers whole
 
+    it "FR-EYR-129 途中の一件の本文だけが読めなくても、全件検証と同じ採否と履歴を返す" do
+        (whole, disk) <- copied
+        expected <- everySaid whole
+        for_ [7, 15, 16, 17, 31, 32, 33] \amount -> do
+            let
+                decode bytes = case unpackEvent fastActs bytes of
+                    Just (Banking (Deposit _ _ n)) | n == amount -> errorWithoutStackTrace "読めない"
+                    other -> other
+                broken = passbook {copying = Just fastActs {unpackEvent = decode}}
+            (r, _) <- onDisk disk \store -> openRecordTo Compared broken custodian store >>= outcome
+            answers r `shouldBe` answers whole
+            everySaid r `shouldReturn` expected
+
     it "FR-EYR-129 知らない型を含むファイルは、写さない" do
         (_, disk) <- copied
         let

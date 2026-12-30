@@ -147,6 +147,7 @@ spec = do
             texts "appliedOn" (fromMaybe ValueNull (field "clearing" aggregates)) `shouldSatisfy` (not . null)
             -- 証憑の原本は欠落として明示し、他の集約・記録の内容はもう欠落にしない
             codes document `shouldContain` ["evidence-originals"]
+            codes document `shouldContain` ["original-erasure-attestations"]
             codes document `shouldNotContain` ["other-aggregates"]
             codes document `shouldNotContain` ["record-details"]
             -- 文書の全体を評価しても落ちない（鍵のバイト列・文字など、代数的でない欄を含む）

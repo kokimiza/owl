@@ -84,6 +84,14 @@ spec = describe "step for reports" $ do
                 report = decided base [finalized 60]
             put more (3, [1], report) `shouldSatisfy` taken
             put more (3, [1, 2], report) `shouldSatisfy` refusedOtherwise
+        it "rejects a report whose basis transaction was not known to its writer" $ do
+            case decided base [finalized 60] of
+                [ReportEvent (ReportFinalized report)] -> do
+                    let
+                        unknownSpec = (specOf BalanceSheet) {reportAt = mkId 999}
+                        forged = ReportEvent (ReportFinalized (report {Saved.savedSpec = unknownSpec}))
+                    put base (2, [1], [forged]) `shouldSatisfy` refusedOtherwise
+                _ -> expectationFailure "the valid report did not finalize"
         it "知っていた方針の版を書き落とした報告は断る" $ do
             let
                 more = unwrap (put base (2, [1], decided base [adoptFrom (day 2027 1 5)]))

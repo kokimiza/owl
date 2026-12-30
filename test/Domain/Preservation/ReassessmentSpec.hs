@@ -405,7 +405,7 @@ spec = describe "assessments that no longer hold" do
         "FR-CLS-003 takes a received close beside what makes an assessment lapse, but not one that leaves out the check"
         do
             a <- compliant
-            damaged <- damage 11 (assessedBook a)
+            verificationCommand <- damagedOriginal (assessedBook a)
             let
                 seenBy = nothingJudged {judgedBook = assessedBook a} :: Judged Int
                 received =
@@ -426,7 +426,9 @@ spec = describe "assessments that no longer hold" do
                 isMissed key = \case Left (MissedByClosing found) -> key `elem` map checkId found; _ -> False
             [checkStatus c | body <- bodies, c <- Closing.closeChecks body, checkId c == "CHK-PRS-05"]
                 `shouldBe` [Passed]
-            for_ [seenBy, seenBy {judgedBook = damaged}] \state ->
+            beside <- either (fail . show) pure (put seenBy (2, [], decided seenBy [verificationCommand]))
+            put beside (1, [2], received) `shouldSatisfy` isMissed "CHK-PRS-05"
+            for_ [seenBy, beside] \state ->
                 put state (1, [], received) `shouldSatisfy` either (const False) (const True)
             [key | key <- ["CHK-PRS-05", "CHK-INT-04"], not (isMissed key (put seenBy (1, [], without key)))]
                 `shouldBe` []

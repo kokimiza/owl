@@ -3,6 +3,7 @@ module Domain.Book.Step.FactSpec (spec) where
 
 import Data.Foldable (for_)
 import Data.List.NonEmpty (NonEmpty (..))
+import Data.Time.Clock (UTCTime (..))
 import Test.Hspec
 
 import Domain.Book
@@ -115,6 +116,25 @@ spec = describe "step for facts" $ do
             recorded genuine {Entity.revisions = firstRevision :| [firstRevision]}
                 `shouldSatisfy` refusedOtherwise
             recorded genuine {Entity.factKey = mkId 50} `shouldSatisfy` notAllowed
+        it "rejects future knowledge dates for facts and permits the timezone boundary" $ do
+            let
+                future = day 2027 2 12
+                learned date =
+                    genuine {
+                        Entity.revisions =
+                            Content.Revision 1 (factOf 100) Nothing (Content.Declared date) :| []
+                        }
+                revised =
+                    FactRevised
+                        (mkId 50)
+                        (Content.Revision 2 (factOf 200) (Just (CorrectsRecord, why)) (Content.Declared future))
+                retracted = FactRetracted (mkId 50) why (Content.Declared future)
+                recordedAt = UTCTime (day 2027 2 10) 0
+            putAt recordedAt base (2, [1], [FactEvent (FactRecorded (learned (day 2027 2 11)))])
+                `shouldSatisfy` taken
+            for_ [FactRecorded (learned future), revised, retracted] $ \event ->
+                putAt recordedAt base (2, [1], [FactEvent event])
+                    `shouldBe` Left (DatedAfterRecording future)
         it "is refused for a revision with a wrong number, or without a reason" $ do
             let
                 revised n change =

@@ -21,6 +21,7 @@ import Eyrie hiding (Judged, Refusal, Signed (..), Standpoint (..), Trouble)
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
+import Data.Text qualified as T
 
 import Domain.Membership (PeerId)
 import Infrastructure.Lineage.Attesting
@@ -65,7 +66,10 @@ answering
     -> (ByteString -> IO ())
     -> IO (Either Trouble [Notice])
 answering desk (OpenLineage r _) peer hello send = runExceptT do
-    me <- registered r (deskPeer desk)
+    -- 参加直後は自分の登録が届くまで応答を待つ。接続は登録の受信に必要。
+    me <- case registrationOf r (deskPeer desk) of
+        NotYetRegistered -> throwError (NotShared NotOneOfUs)
+        _ -> registered r (deskPeer desk)
     them <- case registrationOf r peer of
         RegisteredNow principal -> pure principal
         NotYetRegistered -> throwError (NotShared NotOneOfUs)
@@ -113,7 +117,10 @@ receiving desk at lineage@(OpenLineage r _) bytes = runExceptT do
             )
                 <$> withExceptT (NotShared . NotTaken) (ExceptT (importCommits now []))
     where
-        isOurs record one = isJust (addressed one) || not (Map.null (recoveryRecipients record [one]))
+        isOurs record one =
+            isJust (addressed one)
+                || not (Map.null (recoveryRecipients record [one]))
+                || T.isPrefixOf "owl/original-erasure/" (kind one)
         findingNotice = \case
             RolledBack _ -> BehindControl
             Contradicts _ _ -> WitnessContradiction

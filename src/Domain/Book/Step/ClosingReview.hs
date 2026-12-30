@@ -13,11 +13,12 @@ where
 import Data.List (find)
 import Data.Maybe (listToMaybe)
 import Data.Time.Calendar (Day)
+import Data.Time.Clock (UTCTime)
 
 import Domain.Book.Command (BookError (..))
 import Domain.Book.Context (bookPoliciesDuring)
 import Domain.Book.Effect (closingEvent)
-import Domain.Book.Readiness (emptyCheckInputs)
+import Domain.Book.Readiness (CheckInputs (..), emptyCheckInputs)
 import Domain.Book.Reporting (readiness)
 import Domain.Book.State
 import Domain.Event
@@ -89,17 +90,32 @@ isSameEvent a b = isSameButForWording a b
 比べるのは検査の番号ではなく該当事項で、指す記録の日付が締めた範囲の末日以前のものだけである。
 証憑と保存要件の評価は月で区切らないので、どちらが後から変わっても、締めを断る理由にはならない。
 
-原本のファイルの状態と検証の時刻は渡さない。それによる検査は未実施になるが、本文にその検査があることは確かめる。
+原本ファイルの状態は渡さないので、その検査は未実施になる。`CHK-PRS-05`は帳簿と締めた時刻から再計算して、本文の結果と比べる。
 -}
-findUnseen :: BookState -> Closing.PeriodClose -> [CheckResult]
-findUnseen state close =
-    [ result
-    | result <- readiness emptyCheckInputs coverage state
-    , isBlocking (checkStatus result)
-        || (requiresAcknowledgement (checkStatus result) && isMissed result)
-    ]
+findUnseen :: UTCTime -> BookState -> BookState -> Closing.PeriodClose -> [CheckResult]
+findUnseen at state atClosing close =
+    preservationMismatch
+        <> [ result
+           | result <- results
+           , isBlocking (checkStatus result)
+                || (requiresAcknowledgement (checkStatus result) && isMissed result)
+           ]
     where
         coverage = Closing.closeCoverage close
+        results = checksFor state
+        checksFor = readiness (emptyCheckInputs {checkedAt = Just at}) coverage
+        recordedPreservation = find ((== "CHK-PRS-05") . checkId) (Closing.closeChecks close)
+        currentPreservation = find ((== "CHK-PRS-05") . checkId) (checksFor atClosing)
+        preservationMismatch = case (recordedPreservation, currentPreservation) of
+            (Just recorded, Just current)
+                | recorded /= current ->
+                    [ if isBlocking (checkStatus current) || requiresAcknowledgement (checkStatus current)
+                        then current
+                        else recorded
+                    ]
+            (Nothing, Just current) -> [current]
+            (Just recorded, Nothing) -> [recorded]
+            _ -> []
         -- 検査そのものが本文にないなら、結果にかかわらず見ていない
         isMissed result = case find ((== checkId result) . checkId) (Closing.closeChecks close) of
             Nothing -> True

@@ -44,5 +44,5 @@ redactValues history env state request = do
                 (selectedSlot v)
                 (selectedEventNumber v)
                 (selectedField v)
-                (lastUsedOn (envBookZone env) (envToday env) history (selectedTx v) (selectedEvent v))
+                (lastUsedOn (envToday env) history (selectedTx v) (selectedEvent v))
                 (describedEvidence (selectedEvent v))

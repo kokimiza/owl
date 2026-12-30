@@ -322,9 +322,12 @@ readSandboxRecord r = runExceptT do
 agreedSandbox
     :: Record s Grant SandboxEvent (Maybe SandboxBook) SandboxViolation
     -> IO (Either StoreError SandboxBook)
-agreedSandbox r = pure case reading (calculated r) of
-    Agreed _ (Just sandbox) -> Right sandbox
-    _ -> Left (Unreadable "" "the sandbox record does not agree")
+agreedSandbox r
+    | not (null (troubles r)) || not (Map.null (waiting r)) || Set.size (position r) /= 1 =
+        pure (Left (Unreadable "" "the sandbox history is incomplete"))
+    | otherwise = pure case reading (calculated r) of
+        Agreed _ (Just sandbox) -> Right sandbox
+        _ -> Left (Unreadable "" "the sandbox record does not agree")
 
 
 txDigests

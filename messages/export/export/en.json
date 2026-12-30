@@ -48,6 +48,9 @@
     "storageLocations": {
       "text": "Omitted: where evidence originals are stored (sealed locations and custodian names). Use owl storage on this device."
     },
+    "originalErasure": {
+      "text": "Omitted: device attestations and locations for erased originals."
+    },
     "unclassifiedAggregates": {
       "text": "Omitted: parts of the book state whose export has not been decided. Update OWL; nothing is exported until it is decided."
     },

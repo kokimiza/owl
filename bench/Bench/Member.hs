@@ -188,6 +188,7 @@ decideRevocation state =
             ( Membership.RevokePeer
                 (Id (fromWords 9 10 11 200))
                 (either (error "bench reason") id (mkReason "bench"))
+                Nothing
                 2
             )
             state

@@ -25,7 +25,9 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 
 import Application.Command.Book.CreateBook (createBook)
+import Domain.Book.State (withOriginalErasure)
 import Domain.Membership (MemberRole (..), PairingFailure (..), memberPeer)
+import Domain.OriginalErasure (unconfirmedOriginalErasure)
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Backup
@@ -200,7 +202,9 @@ inviterWritesLast = describe "FR-MEM-001 9.10.3 招待した端末の書込の�
             filter ("record/" `isInfixOf`) <$> readIORef keyWrites >>= (`shouldSatisfy` (not . null))
             _ <- commitJoin admittedJoin >>= either (fail . show) pure
             joinedBook <- openBook fresh otherPeer (declaredUser "owner") joining >>= either (fail . show) pure
-            openedState joinedBook `shouldBe` openedState (approvalBook given)
+            -- 招待直後はまだ他端末の原本抹消証明の集合を確認していない。
+            openedState joinedBook
+                `shouldBe` withOriginalErasure unconfirmedOriginalErasure (openedState (approvalBook given))
     where
         exporter = BS.replicate 32 7
 
@@ -278,6 +282,7 @@ pairing = describe "FR-MEM-001 AC-084 ペアリング（9.10.3）" $ sequential 
                             listen
                             "127.0.0.1:47433"
                             Bookkeeper
+                            Nothing
                             (putMVar codeVar . Right)
                             (const (pure False))
                     _ <- tryPutMVar codeVar (Left (either show (const "no code") result))
@@ -318,6 +323,7 @@ pairsWith copyBook =
                         listen
                         "127.0.0.1:47431"
                         Bookkeeper
+                        Nothing
                         (putMVar codeVar . Right)
                         (const (pure True))
                 -- 招待コードを出す前に失敗したら、その理由で待ちを解く

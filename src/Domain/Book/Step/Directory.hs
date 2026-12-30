@@ -65,8 +65,10 @@ data Page
 
 data Directory c = Directory {
     pages :: Map Page (Map c [DomainEvent])
-    , hosts :: Map InviteId (Map c (Set (Enrolled c)))
-    -- ^ 端末の招待ごとの、出した端末の登録。端末の名前は、失効の後に登録し直せるので、名前では見分けられない
+    , hosts :: !(Map InviteId (Map c (Set (Enrolled c))))
+    {- ^ 端末の招待ごとの、出した端末の登録。端末の名前は、失効の後に登録し直せるので、名前では見分けられない。
+    招待以外では同じ表を引き継ぐ。未評価の分岐が過去の Directory を保持し続けないよう正格にする。
+    -}
     }
     deriving stock (Eq, Show)
 

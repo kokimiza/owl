@@ -29,9 +29,10 @@ import Data.Map.Strict qualified as Map
 import Domain.Book (BookState, CheckInputs (..), bookStorage, emptyCheckInputs)
 import Domain.Book.Erasure (ErasureHold)
 import Domain.Shared.Check (CheckResult, CheckStatus (..), Finding (..), mkCheckResult)
+import Domain.Shared.Id (Id (..))
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.Lineage.Chronicle (Chronicle (..))
-import Infrastructure.OpenBook.Session.Lineage (lineageIn, recordFolder)
+import Infrastructure.OpenBook.Session.Lineage (lineageIn, pendingInLineage, recordFolder)
 import Infrastructure.Storage.Local (StorageError (..), storageIO, unlocatedOriginals)
 import Infrastructure.Store.Tx
     ( LoadReport (..)
@@ -129,7 +130,8 @@ checkBook keys peer now root = do
             lineageIn keys peer root False >>= \case
                 Left err -> pure (Left err)
                 Right Nothing -> pure (Left (MissingIdentity (recordFolder root)))
-                Right (Just (_, chronicle, notices)) -> do
+                Right (Just (held, chronicle, notices)) -> do
+                    waiting <- pendingInLineage (Id peer) held chronicle
                     let
                         state = chronicled chronicle
                         report =
@@ -150,7 +152,7 @@ checkBook keys peer now root = do
                             , checkedReport = report
                             , checkedState = state
                             , checkedReviews = Book.checkBook (inputsFrom report) state
-                            , checkedPending = []
+                            , checkedPending = waiting
                             , checkedOrphans = files
                             , checkedNotices = notices
                             }

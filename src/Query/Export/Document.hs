@@ -50,6 +50,7 @@ data ExportOmission
     | OmissionAdvisorMapping
     | -- | 証憑の原本の保存先（封をした所在・保管者）。帳簿全体の出力にも含めない
       OmissionStorageLocations
+    | OmissionOriginalErasure
     | -- | 出し方を決めていない帳簿の状態の欄（足した集約を黙って出さない）
       OmissionUnclassifiedAggregates
     | -- | 出した集約の中で、出し方を決めていない記録の型・欄（'Query.Export.Classification'）
@@ -70,6 +71,7 @@ omissionCode = \case
     OmissionHledgerDetails -> "hledger-details"
     OmissionAdvisorMapping -> "advisor-field-mapping"
     OmissionStorageLocations -> "storage-locations"
+    OmissionOriginalErasure -> "original-erasure-attestations"
     OmissionUnclassifiedAggregates -> "unclassified-aggregates"
     OmissionUnclassifiedFields -> "unclassified-fields"
     OmissionAuthenticationMaterial -> "authentication-material"

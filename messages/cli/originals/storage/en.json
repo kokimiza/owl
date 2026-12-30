@@ -154,5 +154,11 @@
   },
   "s3CredentialsMissing": {
     "text": "No S3 credentials. Set OWL_S3_ACCESS_KEY_ID and OWL_S3_SECRET_ACCESS_KEY before registering; they are stored in the OS credential store."
+  },
+  "errErasureSeal": {
+    "text": "the original erasure proof could not be verified, so the original stays unavailable"
+  },
+  "errErasureLocationUnavailable": {
+    "text": "a location named in the erasure declaration is not in the book, so nothing more was deleted"
   }
 }

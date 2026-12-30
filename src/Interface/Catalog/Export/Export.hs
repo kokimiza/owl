@@ -17,6 +17,7 @@ module Interface.Catalog.Export.Export
     , omissionHledgerDetailsText
     , omissionAdvisorMappingText
     , omissionStorageLocationsText
+    , omissionOriginalErasureText
     , omissionUnclassifiedAggregatesText
     , omissionUnclassifiedFieldsText
     , omissionAuthenticationMaterialText
@@ -82,6 +83,7 @@ omissionFigureContributionsText
     , omissionHledgerDetailsText
     , omissionAdvisorMappingText
     , omissionStorageLocationsText
+    , omissionOriginalErasureText
     , omissionUnclassifiedAggregatesText
     , omissionUnclassifiedFieldsText
     , omissionAuthenticationMaterialText
@@ -93,6 +95,7 @@ omissionRecordDetailsText = omissionRecordDetails . localeOf
 omissionHledgerDetailsText = omissionHledgerDetails . localeOf
 omissionAdvisorMappingText = omissionAdvisorMapping . localeOf
 omissionStorageLocationsText = omissionStorageLocations . localeOf
+omissionOriginalErasureText = omissionOriginalErasure . localeOf
 omissionUnclassifiedAggregatesText = omissionUnclassifiedAggregates . localeOf
 omissionUnclassifiedFieldsText = omissionUnclassifiedFields . localeOf
 omissionAuthenticationMaterialText = omissionAuthenticationMaterial . localeOf

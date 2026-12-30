@@ -96,6 +96,7 @@ module Eyrie
     , RecordKey
     , recordKey
     , nameOfKey
+    , Name
     , RecordName
     , recordName
     , recordNameBytes
@@ -159,6 +160,10 @@ module Eyrie
     , Received (..)
     , ShareFailure (..)
     , Attachment (..)
+    , Greeting (..)
+    , readGreeting
+    , Header (..)
+    , readHeader
     , attach
     , attachedTo
     , Attachments (..)
@@ -181,6 +186,7 @@ module Eyrie
     , summary
     , lackedBy
     , envelopesFor
+    , envelopesIn
     , Batch (..)
     , OfferFailure (..)
     , importCommits

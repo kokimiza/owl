@@ -41,7 +41,7 @@ import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import Data.Time.Clock (UTCTime (..))
 import Data.UUID.Types (UUID)
-import Data.Word (Word32)
+import Data.Word (Word32, Word64)
 import Eyrie (CommitId, DigestName (..), commitId, commitIdBytes, digestName)
 import GHC.Generics
 
@@ -101,6 +101,7 @@ import Domain.Master.Counterparty qualified as Counterparty
 import Domain.Master.JournalTemplate qualified as JournalTemplate
 import Domain.Master.Office qualified as Office
 import Domain.Membership qualified as Membership
+import Domain.OriginalErasure qualified as OriginalErasure
 import Domain.Period.FiscalYear qualified as Period
 import Domain.Policy qualified as Policy
 import Domain.Preservation qualified as Preservation
@@ -713,6 +714,11 @@ instance Stored Epoch where
 
 
 instance Stored Word32 where
+    toStored = Aeson.toJSON
+    fromStored = Aeson.parseJSON
+
+
+instance Stored Word64 where
     toStored = Aeson.toJSON
     fromStored = Aeson.parseJSON
 
@@ -1826,3 +1832,21 @@ instance Stored Redaction.RedactedValue
 
 
 instance Stored Redaction.RedactionEvent
+
+
+instance Stored OriginalErasure.OriginalErasureSealBody
+
+
+instance Stored OriginalErasure.OriginalErasureAttestation
+
+
+instance Stored OriginalErasure.OriginalErasureSeal
+
+
+instance Stored OriginalErasure.OriginalLocationAttestation
+
+
+instance Stored OriginalErasure.OriginalLocationErased
+
+
+instance Stored OriginalErasure.OriginalErasurePayload

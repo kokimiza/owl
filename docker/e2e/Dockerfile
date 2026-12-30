@@ -31,6 +31,7 @@ COPY packages/steady packages/steady
 COPY packages/eyrie packages/eyrie
 RUN --mount=type=cache,target=/root/.cache/cabal \
     --mount=type=cache,target=/root/.local/state/cabal \
+    cabal user-config init && sed -i "s|http://hackage.haskell.org/|https://hackage.haskell.org/|" /root/.config/cabal/config && \
     cabal update && cabal build --only-dependencies lib:owl
 COPY app app
 COPY cbits cbits
@@ -44,7 +45,7 @@ COPY CHANGELOG.md ./
 RUN --mount=type=cache,target=/root/.cache/cabal \
     --mount=type=cache,target=/root/.local/state/cabal \
     --mount=type=cache,target=/src/dist-newstyle \
-    cabal build all -j16 --semaphore && cp "$(cabal list-bin exe:owl)" /out/owl
+    cabal build all -j16 && cp "$(cabal list-bin exe:owl)" /out/owl
 
 FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive

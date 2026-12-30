@@ -16,7 +16,7 @@ import Data.UUID.Types qualified as UUID
 
 import Application.Command.Env (Committed (..))
 import Domain.Book hiding (createBook)
-import Domain.Book.Account (Side (..), accountId, findAllAccounts)
+import Domain.Book.Account (Side (..), accountId, findAccountByCode)
 import Domain.Management.Tags (emptyLineTags)
 import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..), Kind (KTx))
@@ -158,22 +158,22 @@ spec = parallel $ around withTempDir do
                 _ -> expectationFailure "history too short"
 
     describe "FR-SYN-005 会計上の整合性の検証" do
-        -- 分岐していない記録は、再生できることしか確かめないので、まだ防げない（docs/known-issues.md、9.11.6）
         for_
-            [ ("AC-087 FR-SYN-005 accepts a balanced entry on one line", it, smallHistory, 100, [])
-            , ("AC-087 FR-SYN-005 holds an unbalanced entry", xit, smallHistory, 90, [DomainViolation])
-            , ("AC-087 FR-SYN-005 holds an entry in a closed month", xit, closingHistory, 100, [DomainViolation])
+            [ ("AC-087 FR-SYN-005 accepts a balanced entry on one line", smallHistory, 100, [])
+            , ("AC-087 FR-SYN-005 holds an unbalanced entry", smallHistory, 90, [DomainViolation])
+            , ("AC-087 FR-SYN-005 holds an entry in a closed month", closingHistory, 100, [DomainViolation])
             ]
-            \(what, example', history, credit, held) ->
-                example' what \root -> withTempDir \source -> do
+            \(what, history, credit, held) ->
+                it what \root -> withTempDir \source -> do
                     h <- history
                     saveAll root (recordedTxs h)
                     copyDirectory root source
                     tip <- lastOf "the saved Txs" (recordedTxs h)
                     fact <- forkFact 404 "細工した仕訳" (historyState h)
-                    (debit, others) <-
-                        expectJust "an account" (uncons (map accountId (findAllAccounts (bookChart (historyState h)))))
-                    (other, _) <- expectJust "another account" (uncons others)
+                    let
+                        account code' = accountId <$> findAccountByCode code' (bookChart (historyState h))
+                    debit <- expectJust "a debit account" (account "1111")
+                    other <- expectJust "a credit account" (account "2012")
                     let
                         header = committedTx fact
                         entry =

@@ -16,6 +16,7 @@ module Domain.Ledger.PostingService
 where
 
 import Data.Time.Calendar (Day)
+import GHC.Conc (par)
 
 import Data.Map.Strict qualified as Map
 
@@ -161,8 +162,10 @@ validatePosting ctx ledger e acks =
             Nothing -> []
             Just k -> take 1 [DuplicatePostingKey k (entryId x) | x <- others (findActiveEntriesByKey k ledger)]
 
-        duplicateViolation = case origin e of
-            Manual _ ->
+        -- 受信時の重複候補は統合後に調べる。ここで候補を集めてから捨てると、
+        -- 同日の転記が増えるほど再生のたびに比較する組が二次的に増える。
+        duplicateViolation = case (occasion ctx, origin e) of
+            (Recording, Manual _) ->
                 let
                     dups =
                         [ entryId x
@@ -181,7 +184,6 @@ validatePosting ctx ledger e acks =
 isTolerated :: PostingContext -> JournalError -> Bool
 isTolerated ctx problem =
     occasion ctx == Receiving && case problem of
-        PossibleDuplicate _ -> True
         RequiredSubaccountMissing _ _ -> True
         RequiredAxisMissing _ _ -> True
         AxisNotUsedOnLine _ _ -> True
@@ -197,16 +199,25 @@ isTolerated ctx problem =
 -}
 validatePostingLines :: PostingContext -> JournalEntry -> [JournalError]
 validatePostingLines ctx entry =
-    validateBalance entry
-        <> concatMap
-            ( \l ->
-                accountViolation l
-                    <> subaccountViolation l
-                    <> counterpartyViolation l
-                    <> tagViolation l
-            )
-            (journalLines entry)
+    validateBalance entry <> checkLines (journalLines entry)
     where
+        -- 各行が参照するのは同じ転記前の状態だけ。貸借の検証は仕訳全体で一度行い、
+        -- 各行の違反は評価の順序によらず明細番号順に連結する。小さな仕訳は逐次のまま。
+        checkLines ls
+            | null (drop 127 ls) = concatMap checkLine ls
+            | otherwise =
+                let
+                    (batch, rest) = splitAt 512 ls
+                    groups = blocks batch
+                in
+                    foldr par (concat groups <> checkLines rest) groups
+        blocks [] = []
+        blocks ls = let (chunk, rest) = splitAt 64 ls in concatMap checkLine chunk : blocks rest
+        checkLine l =
+            accountViolation l
+                <> subaccountViolation l
+                <> counterpartyViolation l
+                <> tagViolation l
         chartState = chart ctx
         counterpartyViolation l =
             [ CounterpartyUnavailableOnLine (lineNo l) c problem

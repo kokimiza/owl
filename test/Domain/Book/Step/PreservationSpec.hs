@@ -343,6 +343,17 @@ spec = describe "step for the preservation of evidence" $ do
                 `shouldSatisfy` notAllowed
             forged (EvidenceClassified (evd 9) (Classification ScannerPreservation (ClassifiedByUser why)))
                 `shouldSatisfy` notAllowed
+        it "rejects a release date after the recording day" $ do
+            let
+                events =
+                    [ event
+                    | PreservationEvent event <-
+                        on base (write [ReleaseObligation (mkId 10) why (fromGregorian 2060 1 1)])
+                    ]
+                recordedAt = UTCTime (fromGregorian 2027 4 1) 0
+            for_ events $ \event ->
+                putAt recordedAt base (2, [1], [PreservationEvent event])
+                    `shouldBe` Left (DatedAfterRecording (fromGregorian 2060 1 1))
         it "FR-RET-004 is refused for a release before the period of retention ends" $ do
             let
                 released day' = [forged (ObligationReleased (mkId 10) why day' refs) | ObligationReleased _ _ _ refs <- events]

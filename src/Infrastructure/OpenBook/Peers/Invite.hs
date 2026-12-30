@@ -51,6 +51,7 @@ import Infrastructure.OpenBook.Peers.Common
 import Infrastructure.OpenBook.Peers.Response
 import Infrastructure.OpenBook.Session
 import Infrastructure.PairingLog (logPairingFailure)
+import Infrastructure.Passkey (PasskeyFailure (PasskeyCredentialInvalid))
 import Query.NetworkPulse (Telemetry (..))
 
 
@@ -68,18 +69,26 @@ inviteAndWait
     -> Text
     -- ^ 招待コードに書く、この端末のアドレス
     -> MemberRole
+    -> Maybe RecoveryCode
     -> (Text -> IO ())
     -- ^ 招待コードの表示
     -> (Text -> IO Bool)
     -- ^ 指紋の承認
-    -> IO (Either PeerError (OpenBook, PeerId))
-inviteAndWait exe session0 listen address role showCode approve = do
+    -> IO (Either PeerError (OpenBook, PeerId, Maybe RecoveryCode))
+inviteAndWait exe session0 listen address role recovery showCode approve = do
     issued <- issueInvite session0 address role
     case issued of
         Left e -> pure (Left e)
         Right (session, terms, code) -> do
             showCode (encodeInviteCode code)
-            waitForJoin exe session terms (codeExpiresAt code) listen approve
+            next <- newIORef Nothing
+            result <-
+                waitForJoin exe session terms (codeExpiresAt code) listen approve (fmap (\c -> (c, next)) recovery)
+            rotated <- readIORef next
+            pure (fmap (\(saved, peer) -> (saved, peer, rotated)) result)
+
+
+type Rotation = Maybe (RecoveryCode, IORef (Maybe RecoveryCode))
 
 
 -- | 招待を記録し（PeerInvited）、招待コードを作る。組織がなければ先に作る。
@@ -114,8 +123,9 @@ waitForJoin
     -> UTCTime
     -> Address
     -> (Text -> IO Bool)
+    -> Rotation
     -> IO (Either PeerError (OpenBook, PeerId))
-waitForJoin exe session terms expires listen approve = do
+waitForJoin exe session terms expires listen approve rotation = do
     sessionRef <- newIORef session
     pendingRef <- newIORef Nothing
     done <- newEmptyMVar
@@ -128,7 +138,16 @@ waitForJoin exe session terms expires listen approve = do
                 authProve = \exporter connRole claimed ->
                     proveSelf keys repository peer (termsOrganization terms) book sessionRef exporter connRole claimed
                 , authVerify = \exporter _connRole claimed proof ->
-                    verifyJoiner sessionRef pendingRef done terms approve (exporterBytes exporter) claimed proof
+                    verifyJoiner
+                        rotation
+                        sessionRef
+                        pendingRef
+                        done
+                        terms
+                        approve
+                        (exporterBytes exporter)
+                        claimed
+                        proof
                 , authPair = \_ -> fmap pendingResponse <$> readIORef pendingRef
                 , -- 参加した端末が検証を終えて参加を確定したと知らせてから、こちらも書き込む（9.10.3）
                   authPaired = \_ payload -> do
@@ -166,7 +185,8 @@ waitForJoin exe session terms expires listen approve = do
 
 -- | 参加の要求を確かめる。通らなければ理由をログに残し、試行の失敗として数える理由なら帳簿に記録する。
 verifyJoiner
-    :: IORef OpenBook
+    :: Rotation
+    -> IORef OpenBook
     -> IORef (Maybe PendingJoin)
     -> MVar (Either PeerError OpenBook)
     -> PairTerms
@@ -175,9 +195,9 @@ verifyJoiner
     -> UUID
     -> ByteString
     -> IO Bool
-verifyJoiner sessionRef pendingRef done terms approve exporter claimed proof = do
+verifyJoiner rotation sessionRef pendingRef done terms approve exporter claimed proof = do
     session <- readIORef sessionRef
-    admitted <- admitJoiner session terms approve exporter claimed proof
+    admitted <- admitWith rotation session terms approve exporter claimed proof
     case admitted of
         Right pending -> do
             writeIORef pendingRef (Just pending)
@@ -232,7 +252,21 @@ admitJoiner
     -- ^ 接続で名乗った端末
     -> ByteString
     -> IO (Either (PairingFailure, Maybe PeerError) PendingJoin)
-admitJoiner session terms approve exporter claimed proof = runExceptT do
+admitJoiner = admitWith Nothing
+
+
+admitWith
+    :: Rotation
+    -> OpenBook
+    -> PairTerms
+    -> (Text -> IO Bool)
+    -> ByteString
+    -- ^ Exporter
+    -> UUID
+    -- ^ 接続で名乗った端末
+    -> ByteString
+    -> IO (Either (PairingFailure, Maybe PeerError) PendingJoin)
+admitWith rotation session terms approve exporter claimed proof = runExceptT do
     request <- maybe (refuse MalformedPairRequest) pure (decodePairRequest proof)
     let
         invite = termsInvite terms
@@ -249,17 +283,18 @@ admitJoiner session terms approve exporter claimed proof = runExceptT do
         (refuse PossessionMismatch)
     approved <- liftIO (approve (keyFingerprint signing exchange))
     unless approved (refuse FingerprintDeclined)
-    committed <-
-        withExceptT
-            (\failure -> (RegistrationRefused, Just (PeerFailure failure)))
-            ( ExceptT
-                ( prepareUseCase
-                    session
-                    ( \env state ->
-                        addPeer env state (AddPeerRequest invite secret (Id claimed) signing exchange (termsRole terms))
-                    )
-                )
-            )
+    let
+        register env state = addPeer env state (AddPeerRequest invite secret (Id claimed) signing exchange (termsRole terms))
+        noPasskey _ _ = pure (Left PasskeyCredentialInvalid)
+    (committed, rotated) <- withExceptT
+        (\failure -> (RegistrationRefused, Just (PeerFailure failure)))
+        $ case rotation of
+            Nothing -> do
+                prepared <- ExceptT (prepareUseCase session register)
+                pure (prepared, pure ())
+            Just (code, next) -> do
+                (prepared, replacement) <- ExceptT (prepareRecovery session code noPasskey register)
+                pure (prepared, writeIORef next (Just replacement))
     (pins, envelopes, response) <-
         withExceptT
             (\e -> (ResponseUnprepared, Just e))
@@ -278,6 +313,7 @@ admitJoiner session terms approve exporter claimed proof = runExceptT do
             , pendingCommit = runExceptT do
                 ExceptT (either (const (Left PeerKeyUnavailable)) Right <$> pins)
                 (saved, _) <- ExceptT (either (Left . PeerFailure) Right <$> saveCommitted session committed)
+                liftIO rotated
                 liftIO (writeKeyEnvelopes (openedRoot session) envelopes)
                 pure saved
             }

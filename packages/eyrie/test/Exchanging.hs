@@ -21,8 +21,7 @@ import Data.IORef
 import Data.Set qualified as Set
 
 import Eyrie
-import Eyrie.Format.Envelope (headerKey, readHeader)
-import Eyrie.Format.Message (Greeting (..), Parcel (..), ParcelLimit (..), readGreeting, readParcel)
+import Eyrie.Format.Message (Parcel (..), ParcelLimit (..), readParcel)
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook

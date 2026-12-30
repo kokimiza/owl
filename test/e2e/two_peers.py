@@ -113,13 +113,13 @@ class Terminal:
                 return found
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                raise Failed(f"{pattern!r} が {timeout} 秒以内に現れない。ここまでの出力：\n{self.seen}")
+                raise Failed(f"{pattern!r} が {timeout} 秒以内に現れない")
             try:
                 chunk = self.chunks.get(timeout=remaining)
             except queue.Empty:
                 continue
             if chunk is None:
-                raise Failed(f"{pattern!r} の前に終わった。ここまでの出力：\n{self.seen}")
+                raise Failed(f"{pattern!r} の前に終わった")
             self.seen += chunk
 
     def send(self, text):
@@ -155,13 +155,7 @@ def eventually(what, check, timeout=SYNC_WAIT):
 # 筋書き ---------------------------------------------------------------------
 
 
-def create_book(a):
-    """A：帳簿を作る。24 語の復旧コードのうち 尋ねられた場所の 2 語を答え（9.8.5）、最初の利用者を
-    パスキーなしで登録する（10.3。コンテナにはスマートフォンも Bluetooth もない）。復旧コードを返す。"""
-    t = a.terminal(
-        "init", BOOK, "--name", "e2e", "--entity", "E2E", "--fy-start", "2027-01-01",
-        "--office-name", "Head", "--office-address", "Tokyo", "--office-opened-on", "2027-01-01",
-    )
+def confirm_code(t):
     t.expect(r"Write down these 24 words")
     words = t.expect(r"^((?:[a-z]+ ){23}[a-z]+)\s*$").group(1).split()
     # 語を隠してから尋ねる。隠した後の画面に語が残らないことも確かめる
@@ -170,17 +164,30 @@ def create_book(a):
     t.expect(r"\x1b\[2J.*\x1b\[\?1049l")
     for position in t.expect(r"Enter the words (\d+) and (\d+)").groups():
         t.send(words[int(position) - 1])
+    return " ".join(words)
+
+
+def create_book(a):
+    """A：帳簿を作る。24 語の復旧コードのうち 尋ねられた場所の 2 語を答え（9.8.5）、最初の利用者を
+    パスキーなしで登録する（10.3。コンテナにはスマートフォンも Bluetooth もない）。復旧コードを返す。"""
+    t = a.terminal(
+        "init", BOOK, "--name", "e2e", "--entity", "E2E", "--fy-start", "2027-01-01",
+        "--office-name", "Head", "--office-address", "Tokyo", "--office-opened-on", "2027-01-01",
+    )
+    confirm_code(t)
     t.expect(r"Your name, shown as the author")
     t.send("Alice")
     t.expect(r"Register a passkey on your smartphone now\?")
     t.send("n")
+    # 最初の利用者登録で復旧コードを使い切り、新しいコードに交代する。
+    recovery = confirm_code(t)
     code, out = t.finish()
     if code != 0 or "Created the book." not in out:
-        raise Failed(f"A の帳簿を作れない（終了コード {code}）\n{out}")
+        raise Failed(f"A の帳簿を作れない（終了コード {code}）")
     users = a.owl("actor", "list", "--book", BOOK)
     if "Alice" not in users:
         raise Failed(f"最初の利用者が登録されていない\n{users}")
-    return " ".join(words)
+    return recovery
 
 
 def copy_book(a, b):
@@ -203,10 +210,12 @@ def copy_book(a, b):
     b.owl("restore", f"/root/backups/{made[0]}", BOOK)
 
 
-def pair(a, b):
+def pair(a, b, recovery):
     """A が招待し、B が参加する。両側に示される指紋が同じで、A が承認したときだけ登録される（AC-084）。"""
     invite = a.terminal("peer", "invite", "--listen", LISTEN, "--address", a.endpoint,
                         "--role", "bookkeeper", "--book", BOOK)
+    invite.expect(r"Enter the recovery code:")
+    invite.send(recovery)
     code = invite.expect(r"Invite code \(valid for 15 minutes, single use\): (\S+)").group(1)
     joining = subprocess.Popen(
         ["docker", "exec", b.container, "owl", "peer", "join", code, "--book", BOOK],
@@ -214,15 +223,17 @@ def pair(a, b):
     )
     shown_on_a = invite.expect(r"fingerprint (\S+) wants to join").group(1)
     invite.send("y")
+    replacement = confirm_code(invite)
     status, invite_out = invite.finish()
     join_out, _ = joining.communicate(timeout=120)
     if status != 0 or "Registered device" not in invite_out:
-        raise Failed(f"A が B を登録できない（終了コード {status}）\n{invite_out}\n--- B ---\n{join_out}")
+        raise Failed(f"A が B を登録できない（終了コード {status}）")
     if joining.returncode != 0 or "Joined the organization" not in join_out:
         raise Failed(f"B が参加できない（終了コード {joining.returncode}）\n{join_out}")
     shown_on_b = re.search(r"This device's fingerprint: ([^.\s]+)", join_out)
     if not shown_on_b or shown_on_b.group(1) != shown_on_a:
         raise Failed(f"両側の指紋が一致しない：A {shown_on_a}、B {shown_on_b and shown_on_b.group(1)}")
+    return replacement
 
 
 def start_sync(peer):
@@ -311,7 +322,7 @@ def revoke(a, b, recovery):
     t.send(recovery)
     code, out = t.finish()
     if code != 0:
-        raise Failed(f"A が B を失効させられない（終了コード {code}）\n{out}")
+        raise Failed(f"A が B を失効させられない（終了コード {code}）")
     add_contract(b, "after-revocation", ok=False)
     # 失効が B に届いて B が書けなくなるか、書けても A が受け入れないかのどちらか。A の正本に入らないことを確かめる
     time.sleep(20)
@@ -334,7 +345,6 @@ def main():
     subprocess.run([*COMPOSE, "down", "--volumes"], check=False, capture_output=True)
     subprocess.run([*COMPOSE, "up", "-d", "--wait"], check=True)
     steps = [
-        ("ペアリング", lambda: pair(a, b)),
         ("mDNS での発見と双方向の同期", lambda: discover_and_sync(a, b)),
         ("1 MiB の原本の取得", lambda: fetch_original(a, b)),
         ("切断と再接続", lambda: partition_and_heal(a, b)),
@@ -342,6 +352,8 @@ def main():
     try:
         recovery = create_book(a)
         copy_book(a, b)
+        recovery = pair(a, b, recovery)
+        print("ok  ペアリング")
         steps.append(("失効", lambda: revoke(a, b, recovery)))
         for name, step in steps:
             started = time.monotonic()
