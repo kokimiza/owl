@@ -20,24 +20,33 @@ import Eyrie (localStore)
 import GHC.Clock (getMonotonicTime)
 import GHC.Stats (getRTSStats, getRTSStatsEnabled, max_mem_in_use_bytes)
 import System.Environment (getArgs)
+import System.Exit (ExitCode (..))
+import System.FilePath (takeDirectory)
 import System.IO (BufferMode (LineBuffering), hSetBuffering, stdout)
 import System.Mem (performMajorGC)
 import Text.Printf (printf)
 import Text.Read (readMaybe)
 
-import Application.Command.Env (Committed, committedEvents, committedState)
+import Data.Text qualified as T
+
+import Application.Command.Env (Committed, committedEvents, committedResponse, committedState)
 import Application.Command.Reporting.FinalizeReport (finalizeReport)
 import Application.Command.Transaction.RecordTransaction (recordTransaction)
 import Application.Port.Reporting.FinalizeReport
     ( FinalizeReportRequest (..)
     , ReportRangeRequest (..)
     )
-import Application.Port.Transaction.RecordTransaction (RecordTransactionRequest (..))
+import Application.Port.Transaction.RecordTransaction (RecordTransactionRequest (..), responseEntry)
 import Domain.Book (BookState)
 import Domain.Book.Account (Side (..))
 import Domain.Reporting (ReportBasis (..), ReportKind (..))
-import Infrastructure.Lineage.Chronicle (transcript)
+import Domain.Shared.Id (Id (..))
+import Infrastructure.Lineage.Chronicle (chronicled, transcript)
+import Infrastructure.Lineage.KeyRing (Desk (..))
 import Infrastructure.Lineage.Recording (OpenLineage, openLineage, readBook, recordIn)
+import Infrastructure.Store.Identity (saveIdentityWithOrganization)
+import Interface.Cli (parseInvocation, usualSubject)
+import Interface.Maintenance (runMaintenance)
 import Support.AppFixtures (envOn, expectCommitted, purchase)
 import Support.AppFixtures.Transaction (simpleLine)
 import Support.Lineage (Made (..), making, saying)
@@ -62,15 +71,18 @@ measureIn count = making \made -> do
     printf "generated %d purchases in %.1f s\n" count generated
     (reported, (state', held')) <- timed (foldM (report made) (state, held) (zip [900001 ..] kinds))
     printf "finalized 3 reports in %.1f s\n" reported
-    (_, appends) <-
+    (_, samples) <-
         foldM
             ( \(current, times) n -> do
-                (next, elapsed) <- appendOnce made current n
-                pure (next, elapsed : times)
+                (next, sample) <- appendOnce made current n
+                pure (next, sample : times)
             )
             ((state', held'), [])
             [1 .. 5 :: Int]
-    printf "append one purchase: median %.3f s\n" (median appends)
+    printf "append one purchase: median %.3f s\n" (median (map fst samples))
+    case samples of
+        (_, entry) : _ -> measureCommands made entry
+        [] -> fail "no sample entry"
     opens <- traverse (const (openOnce made)) [1 .. 5 :: Int]
     printf
         "open: median %.2f s, read: median %.2f s\n"
@@ -121,7 +133,9 @@ generating made count = do
 
 
 report :: Made -> (BookState, OpenLineage) -> (Integer, ReportKind) -> IO (BookState, OpenLineage)
-report made (state, held) (seed, kind) = do
+report made (_, held) (seed, kind) = do
+    -- 確定報告の基準には、保存前の仮の Tx ID ではなく、署名した記録の ID が要る。
+    state <- chronicled <$> (readBook (desk made) held >>= either (fail . show) pure)
     committed <-
         expectCommitted
             ( finalizeReport
@@ -143,7 +157,8 @@ report made (state, held) (seed, kind) = do
     recordEvents made held committed
 
 
-appendOnce :: Made -> (BookState, OpenLineage) -> Int -> IO ((BookState, OpenLineage), Double)
+appendOnce
+    :: Made -> (BookState, OpenLineage) -> Int -> IO ((BookState, OpenLineage), (Double, T.Text))
 appendOnce made (state, held) n = do
     let
         request =
@@ -152,7 +167,7 @@ appendOnce made (state, held) n = do
                 }
     committed <- expectCommitted (recordTransaction (envOn (900100 + fromIntegral n)) state request)
     (elapsed, next) <- timed (recordEvents made held committed)
-    pure (next, elapsed)
+    pure (next, (elapsed, responseEntry (committedResponse committed)))
 
 
 recordEvents
@@ -166,6 +181,26 @@ recordEvents made held committed = do
         recordIn (desk made) (localStore (folder made)) held (saying events)
             >>= either (fail . show) pure
     pure (committedState committed, after')
+
+
+measureCommands :: Made -> T.Text -> IO ()
+measureCommands made entry = do
+    let
+        root = takeDirectory (folder made)
+        Desk book (Id peer) keys = desk made
+        measure name args = do
+            invocation <- either (fail . show) pure (parseInvocation (args <> ["--book", root]))
+            let
+                run = do
+                    (elapsed, result) <- timed (runMaintenance mempty usualSubject keys peer invocation)
+                    case result of
+                        ExitSuccess -> pure elapsed
+                        ExitFailure n -> fail (show n)
+            times <- traverse (const run) [1 .. 3 :: Int]
+            printf "owl %s: median %.2f s\n" (name :: String) (median times)
+    saveIdentityWithOrganization root book (Just (organization made))
+    measure "status" ["status"]
+    measure "trace" ["trace", T.unpack entry]
 
 
 openOnce :: Made -> IO (Double, Double)

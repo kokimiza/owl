@@ -1604,7 +1604,7 @@ test-suite owl-test
     hs-source-dirs:     test
     main-is:            Main.hs
     -- 純粋なテストを並列に実行する（設計書 13.17。並列にする範囲は各ディレクトリの SpecHook）
-    ghc-options:        -threaded -rtsopts "-with-rtsopts=-N"
+    ghc-options:        -threaded -rtsopts "-with-rtsopts=-maxN8"
     autogen-modules:
         Paths_owl
     other-modules:
