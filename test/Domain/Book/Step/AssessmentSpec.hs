@@ -154,24 +154,24 @@ spec = describe "step for assessments" $ do
                     ( Assessment.AssessmentProposed
                             (Entity.Assessment i content because refs actor recorded policy status)
                         ) ->
-                    [ AssessmentEvent
-                        ( Assessment.AssessmentProposed
-                            ( Entity.Assessment
-                                i
-                                ( case content of
-                                    Assessment.ErrorContent subjects _ a b c conclusion periods ->
-                                        Assessment.ErrorContent subjects (Fact.Declared (day 2027 3 3)) a b c conclusion periods
-                                    other -> other
+                        [ AssessmentEvent
+                            ( Assessment.AssessmentProposed
+                                ( Entity.Assessment
+                                    i
+                                    ( case content of
+                                        Assessment.ErrorContent subjects _ a b c conclusion periods ->
+                                            Assessment.ErrorContent subjects (Fact.Declared (day 2027 3 3)) a b c conclusion periods
+                                        other -> other
+                                    )
+                                    because
+                                    refs
+                                    actor
+                                    recorded
+                                    policy
+                                    status
                                 )
-                                because
-                                refs
-                                actor
-                                recorded
-                                policy
-                                status
                             )
-                        )
-                    ]
+                        ]
                 _ -> []
         putAt (UTCTime (day 2027 3 1) 0) entry (4, [1, 2], future (on entry [assess 41]))
             `shouldBe` Left (DatedAfterRecording (day 2027 3 3))
