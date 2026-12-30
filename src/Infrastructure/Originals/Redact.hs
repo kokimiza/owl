@@ -13,7 +13,7 @@ import Data.List.NonEmpty (NonEmpty, nonEmpty)
 import Data.Time.Clock (getCurrentTime)
 import System.Directory (removeFile)
 
-import Eyrie (localStore)
+import Eyrie (Store, localStore)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
@@ -62,7 +62,7 @@ import Domain.Evidence qualified as E
 import Domain.Storage qualified as S
 
 
-lineageStore :: OpenBook -> Eyrie.Store
+lineageStore :: OpenBook -> Store
 lineageStore b = localStore (recordFolder (openedRoot b))
 
 
