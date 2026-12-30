@@ -154,7 +154,7 @@ spec = describe "step for assessments" $ do
                     ( Assessment.AssessmentProposed
                             (Entity.Assessment i content because refs actor recorded policy status)
                         ) ->
-                        [ AssessmentEvent
+                        AssessmentEvent
                             ( Assessment.AssessmentProposed
                                 ( Entity.Assessment
                                     i
@@ -171,9 +171,8 @@ spec = describe "step for assessments" $ do
                                     status
                                 )
                             )
-                        ]
-                _ -> []
-        putAt (UTCTime (day 2027 3 1) 0) entry (4, [1, 2], future (on entry [assess 41]))
+                other -> other
+        putAt (UTCTime (day 2027 3 1) 0) entry (4, [1, 2], map future (on entry [assess 41]))
             `shouldBe` Left (DatedAfterRecording (day 2027 3 3))
     it "E1 copies the stage of a report that the writer knew" $ do
         closed <-

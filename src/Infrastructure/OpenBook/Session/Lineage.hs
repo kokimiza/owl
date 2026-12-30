@@ -27,7 +27,7 @@ import Domain.OriginalErasure
     )
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Crypto.KeyStore (KeyStore)
-import Infrastructure.Lineage.Chronicle (Chronicle)
+import Infrastructure.Lineage.Chronicle (Chronicle (..))
 import Infrastructure.Lineage.KeyRing (Desk (..))
 import Infrastructure.Lineage.OriginalErasure (checkErasureCheckpoint, loadOriginalErasure)
 import Infrastructure.Lineage.Recording

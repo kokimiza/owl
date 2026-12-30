@@ -11,6 +11,7 @@ import Data.List.NonEmpty (NonEmpty (..))
 import Data.Text (Text)
 import Data.Time.Calendar (addGregorianYearsClip, toGregorian)
 import Data.Time.Clock (getCurrentTime, utctDay)
+import Eyrie (localStore)
 import System.Directory (createDirectoryIfMissing, doesFileExist, listDirectory)
 import System.FilePath ((</>))
 import Test.Hspec
@@ -27,7 +28,6 @@ import Application.Port.Evidence.RedactOriginal (RedactOriginalRequest (..))
 import Application.Port.Journal.CreateDraftJournal (CreateDraftJournalRequest (..))
 import Application.Port.Resolve.Reference (displayEvidenceIn)
 import Domain.Book hiding (createBook)
-import Domain.Book.Erasure (ErasureHold (..))
 import Domain.LegalRule (LegalRuleCommand (AdoptRuleSet))
 import Domain.Period.FiscalYear (FiscalYearId (..))
 import Domain.Redaction (RedactableValue (..), RedactionCommand (..))
@@ -39,7 +39,7 @@ import Infrastructure.Crypto.KeyStore (KeyStore (..))
 import Infrastructure.Lineage.Exchange (greeting)
 import Infrastructure.Lineage.OriginalErasure (recordPeerReceipt)
 import Infrastructure.OpenBook
-import Infrastructure.OpenBook.Session.Lineage (deskFor)
+import Infrastructure.OpenBook.Session.Lineage (deskFor, recordFolder)
 import Infrastructure.Store.Tx (loadBook, pendingErasures)
 import Support.AppFixtures (draftRequest)
 import Support.ApprovalBook (accepted)
@@ -107,6 +107,7 @@ recordErasureReceipt from to = do
     hello <- greeting (deskFor (deviceKeys to) (devicePeer to) book) remoteLineage >>= accepted
     _ <-
         recordPeerReceipt
+            (localStore (recordFolder (deviceRoot from)))
             (deskFor (deviceKeys from) (devicePeer from) book)
             lineage
             chronicle

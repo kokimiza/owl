@@ -87,6 +87,8 @@ presentFetchError lang = \case
         InvalidPeriod -> failed 4 [errInvalidPeriodText lang]
         AlreadyRegistered _ -> failed 4 [alreadyAddedText lang]
         NoLocation -> failed 4 [noLocationText lang]
+        ErasureSealProblem _ -> failed 4 [errErasureSealText lang]
+        ErasureLocationUnavailable _ -> failed 4 [errErasureLocationUnavailableText lang]
     where
         failed code lines' = Outcome (Notice Failed lines') code
 

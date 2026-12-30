@@ -57,8 +57,8 @@ attachments made = toList . attachedOnes <$> (attachedTo (localStore (folder mad
 
 
 -- | 鍵ごとの、封筒の数。
-envelopesIn :: Made -> IO [Int]
-envelopesIn made = do
+envelopeCounts :: Made -> IO [Int]
+envelopeCounts made = do
     there <- attachments made
     pure (Map.elems (Map.fromListWith (+) [(keyInside to, 1) | Just to <- map addressed there]))
 
@@ -140,7 +140,7 @@ spec = describe "Infrastructure.Lineage.Recording" do
                 (held made)
                 (saying (MembershipEvent (DataKeyRotated 2) :| []))
                 >>= expectRight "鍵の更新"
-        envelopesIn made `shouldReturn` [2, 2]
+        envelopeCounts made `shouldReturn` [2, 2]
         again <- openLineage (organization made) (desk made) (localStore (folder made)) >>= expectRight "開く"
         (==) <$> stateIn again <*> stateIn rotated `shouldReturn` True
 
@@ -149,9 +149,9 @@ spec = describe "Infrastructure.Lineage.Recording" do
         for_ there \name -> do
             bytes' <- BS.readFile (folder made </> "attached" </> name)
             when ("owl/record-key" `BS.isInfixOf` bytes') (removeFile (folder made </> "attached" </> name))
-        envelopesIn made `shouldReturn` []
+        envelopeCounts made `shouldReturn` []
         _ <- openLineage (organization made) (desk made) (localStore (folder made)) >>= expectRight "開く"
-        envelopesIn made `shouldReturn` [2]
+        envelopeCounts made `shouldReturn` [2]
 
     it "FR-MEM-005 使った復旧の鍵は終わる。新しいコードで開く鍵だけが、過去の記録も読める" $ making \made -> do
         nextCode <- newRecoveryCode

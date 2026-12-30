@@ -54,8 +54,7 @@ spec = describe "original erasure seals" do
         state <- either (fail . show) pure seeded
         shouldBe (applyOriginalErasureSeal conflicting state) (Left ConflictingSealForDeclaration)
 
-    it "allows concurrent seals in the same unconfirmed sequence" do
-        result <- expectSeal
+    it "merges concurrent seals for different declarations in either order" do
         let
             concurrentBody =
                 body {
@@ -65,16 +64,16 @@ spec = describe "original erasure seals" do
                     , sealDeclarationTx = otherTx
                     }
             concurrent = seal {erasureSealBody = concurrentBody}
-        merged <- either (fail . show) pure (applyOriginalErasureSeal concurrent result)
-        shouldBe (length (sealsOf merged)) 2
-        shouldBe (nextSealSequence merged) 2
-
-    it "requires seals to form a contiguous append-only sequence" do
-        shouldBe
-            (applyOriginalErasureSeal (seal {erasureSealBody = body {sealSequence = 3}}) emptyOriginalErasure)
-            (Left SealSequenceGap)
-        result <- expectSeal
-        shouldBe (nextSealSequence result) 2
+            applyAll seals =
+                foldl'
+                    (\state next -> state >>= applyOriginalErasureSeal next)
+                    (Right emptyOriginalErasure)
+                    seals
+        forward <- either (fail . show) pure (applyAll [seal, concurrent])
+        backward <- either (fail . show) pure (applyAll [concurrent, seal])
+        shouldBe (length (sealsOf forward)) 2
+        shouldBe backward forward
+        shouldBe (sealsInOrder backward) (sealsInOrder forward)
 
     it "only accepts completion attestations for locations in a known seal" do
         result <- expectSeal
@@ -90,7 +89,7 @@ spec = describe "original erasure seals" do
     it "keeps completion monotonic and idempotent" do
         result <- expectSeal
         let
-            done = OriginalLocationErased identifier firstLocation (OriginalLocationAttestation peer now)
+            done = OriginalLocationErased identifier firstLocation (OriginalLocationAttestation peer (Epoch 1) now)
         once <- either (fail . show) pure (applyOriginalLocationErased done result)
         twice <- either (fail . show) pure (applyOriginalLocationErased done once)
         shouldBe twice once
@@ -117,7 +116,6 @@ spec = describe "original erasure seals" do
         body =
             OriginalErasureSealBody
                 identifier
-                1
                 book
                 evidence
                 artifact

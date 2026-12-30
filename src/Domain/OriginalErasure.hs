@@ -20,7 +20,6 @@ module Domain.OriginalErasure
     , applyOriginalLocationErased
     , sealsOf
     , sealsInOrder
-    , nextSealSequence
     , attestationsOf
     , locationAttestationsOf
     , evidenceIsErased
@@ -34,7 +33,6 @@ import Data.List (sortOn)
 import Data.Map.Strict (Map)
 import Data.Set (Set)
 import Data.Time.Clock (UTCTime)
-import Data.Word (Word64)
 import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
@@ -49,7 +47,6 @@ import Domain.Storage.Location (LocationId)
 
 data OriginalErasureSealBody = OriginalErasureSealBody {
     sealId :: OriginalErasureSealDigest
-    , sealSequence :: Word64
     , sealBook :: Id 'KBook
     , sealEvidence :: Id 'KEvidence
     , sealArtifact :: Id 'KArtifact
@@ -115,7 +112,6 @@ data OriginalErasureState = OriginalErasureState {
 data OriginalErasureError
     = SealIdCollision
     | ConflictingSealForDeclaration
-    | SealSequenceGap
     | UnknownErasureSeal
     | LocationOutsideErasureSeal
     deriving stock (Data, Eq, Generic, Show)
@@ -151,7 +147,6 @@ applyOriginalErasureSeal seal state
                                 (erasureSeals state)
                         }
     | any conflicts (Map.elems (erasureSeals state)) = Left ConflictingSealForDeclaration
-    | sealSequence body == 0 || sealSequence body > nextSealSequence state = Left SealSequenceGap
     | otherwise =
         Right
             state {
@@ -194,14 +189,9 @@ sealsOf :: OriginalErasureState -> [OriginalErasureSealBody]
 sealsOf = map fst . Map.elems . erasureSeals
 
 
+-- | 高水位のダイジェスト用に、到着順によらない順序で Seal を並べる。
 sealsInOrder :: OriginalErasureState -> [OriginalErasureSealBody]
-sealsInOrder = sortOn (\body -> (sealSequence body, sealId body)) . sealsOf
-
-
-nextSealSequence :: OriginalErasureState -> Word64
-nextSealSequence state = case map sealSequence (sealsOf state) of
-    [] -> 1
-    sequences -> maximum sequences + 1
+sealsInOrder = sortOn sealId . sealsOf
 
 
 attestationsOf

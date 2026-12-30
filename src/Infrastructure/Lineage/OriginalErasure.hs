@@ -26,8 +26,6 @@ import Data.Aeson.Types (parseEither)
 import Data.Bits (shiftL, (.|.))
 import Data.ByteArray.Encoding (Base (Base16), convertFromBase, convertToBase)
 import Data.ByteString (ByteString)
-import Data.Foldable (foldl')
-import Data.List (sortOn)
 import Data.Word (Word64)
 import Eyrie
 
@@ -114,7 +112,6 @@ erasureKind = "owl/original-erasure/1"
 -- | 論理本文から Seal ID を計算し、正規化した所在集合を持つ Seal を作る。
 sealBodyFor
     :: BookId
-    -> Word64
     -> Id 'KEvidence
     -> Id 'KArtifact
     -> ContentHash
@@ -122,14 +119,13 @@ sealBodyFor
     -> TxDigest
     -> Set.Set LocationId
     -> OriginalErasureSealBody
-sealBodyFor book sequenceNumber evidence artifact contentHash declaration declarationDigest locations =
+sealBodyFor book evidence artifact contentHash declaration declarationDigest locations =
     OriginalErasureSealBody
         ( sha256
             ( LBS.toStrict
                 ( encodeCanonical
                     ( logicalSealValue
                         book
-                        sequenceNumber
                         evidence
                         artifact
                         contentHash
@@ -140,7 +136,6 @@ sealBodyFor book sequenceNumber evidence artifact contentHash declaration declar
                 )
             )
         )
-        sequenceNumber
         book
         evidence
         artifact
@@ -152,7 +147,6 @@ sealBodyFor book sequenceNumber evidence artifact contentHash declaration declar
 
 logicalSealValue
     :: BookId
-    -> Word64
     -> Id 'KEvidence
     -> Id 'KArtifact
     -> ContentHash
@@ -160,10 +154,9 @@ logicalSealValue
     -> TxDigest
     -> Set.Set LocationId
     -> Value
-logicalSealValue book sequenceNumber evidence artifact contentHash declaration declarationDigest locations =
+logicalSealValue book evidence artifact contentHash declaration declarationDigest locations =
     object
         [ "book" .= toStored book
-        , "sequence" .= toStored sequenceNumber
         , "evidence" .= toStored evidence
         , "artifact" .= toStored artifact
         , "contentHash" .= toStored contentHash
@@ -174,8 +167,7 @@ logicalSealValue book sequenceNumber evidence artifact contentHash declaration d
 
 
 sealAttachment
-    :: Store
-    -> Desk
+    :: Desk
     -> OpenLineage
     -> Chronicle
     -> OriginalErasureSeal
@@ -201,7 +193,6 @@ sealAttachment desk lineage chronicle seal = do
                                 /= sealId
                                     ( sealBodyFor
                                         (sealBook body)
-                                        (sealSequence body)
                                         (sealEvidence body)
                                         (sealArtifact body)
                                         (sealContentHash body)
@@ -236,8 +227,7 @@ sealAttachment desk lineage chronicle seal = do
 
 
 locationErasedAttachment
-    :: Store
-    -> Desk
+    :: Desk
     -> OpenLineage
     -> Chronicle
     -> OriginalErasureSealBody
@@ -276,7 +266,8 @@ locationErasedAttachment desk lineage chronicle body erased
 
 
 appendSeal
-    :: Desk
+    :: Store
+    -> Desk
     -> OpenLineage
     -> Chronicle
     -> OriginalErasureSeal
@@ -286,25 +277,22 @@ appendSeal at desk lineage chronicle seal =
         Left failure -> pure (Left failure)
         Right current ->
             checkErasureCheckpoint desk chronicle current >>= \case
-                Left ErasureCheckpointMissing -> append current
+                Left ErasureCheckpointMissing -> appendNow current
                 Left failure -> pure (Left failure)
-                Right trusted -> append trusted
+                Right trusted -> appendNow trusted
     where
-        append current
-            | sealSequence (erasureSealBody seal) == 0
-                || sealSequence (erasureSealBody seal) > nextSealSequence current =
-                pure (Left (ErasureStateConflict SealSequenceGap))
-            | otherwise =
-                sealAttachment desk lineage chronicle seal >>= \case
-                    Left failure -> pure (Left failure)
-                    Right attachment ->
-                        attachRecordAttachments at lineage [attachment] >>= \case
-                            Left _ -> pure (Left ErasureAttachmentStoreFailure)
-                            Right updated -> pure (Right updated)
+        appendNow _current =
+            sealAttachment desk lineage chronicle seal >>= \case
+                Left failure -> pure (Left failure)
+                Right attachment ->
+                    attachRecordAttachments at lineage [attachment] >>= \case
+                        Left _ -> pure (Left ErasureAttachmentStoreFailure)
+                        Right updated -> pure (Right updated)
 
 
 appendLocationErased
-    :: Desk
+    :: Store
+    -> Desk
     -> OpenLineage
     -> Chronicle
     -> OriginalErasureSealBody
@@ -314,7 +302,7 @@ appendLocationErased at desk lineage chronicle body erased =
     locationErasedAttachment desk lineage chronicle body erased >>= \case
         Left failure -> pure (Left failure)
         Right attachment ->
-            attachRecordAttachments (deskStore desk) lineage [attachment] >>= \case
+            attachRecordAttachments at lineage [attachment] >>= \case
                 Left _ -> pure (Left ErasureAttachmentStoreFailure)
                 Right updated -> pure (Right updated)
 
@@ -375,43 +363,31 @@ checkErasureCheckpoint desk chronicle state = case (deskBook desk, deskPeer desk
         readCredential (deskStore desk) book peer checkpointLabel >>= \case
             Left _ -> pure (Left ErasureCheckpointMissing)
             Right (Just raw) -> verifyCheckpoint raw noOtherPeers
-            Right Nothing ->
-                readCredential (deskStore desk) book peer legacyCheckpointLabel >>= \case
-                    Right (Just raw) | noOtherPeers -> migrateLegacy raw
-                    _ | null (sealsOf state) && noOtherPeers -> do
-                        initialized <- initializeErasureCheckpoint desk state
-                        pure (state <$ initialized)
-                    _ -> pure (Left ErasureCheckpointMissing)
+            Right Nothing
+                | null (sealsOf state) && noOtherPeers -> do
+                    initialized <- initializeErasureCheckpoint desk state
+                    pure (state <$ initialized)
+                | otherwise -> pure (Left ErasureCheckpointMissing)
     where
+        -- 件数が増えただけでは、控えた集合を含むかは分からない。複数端末では
+        -- 全端末の付帯物集合が一致するまで高水位を進めず、未収束として扱う。
+        -- 巻き戻したフォルダでは件数が控え未満になるため、その状態で新しい
+        -- Seal を作ることは appendSeal が拒否し、件数を追い越してごまかせない。
         verifyCheckpoint raw noOtherPeers
             | BS.length bytes /= 72 = pure (Left ErasureCheckpointMalformed)
-            | currentSequence < previousSequence = pure (Left ErasureCheckpointBehind)
-            | previousDigest /= prefixDigest = pure (Left ErasureCheckpointMismatch)
-            | currentSequence > previousSequence && noOtherPeers = do
+            | currentCount < previousCount = pure (Left ErasureCheckpointBehind)
+            | currentCount == previousCount && previousDigest /= currentDigest =
+                pure (Left ErasureCheckpointMismatch)
+            | currentCount > previousCount && noOtherPeers = do
                 initialized <- initializeErasureCheckpoint desk state
                 pure (state <$ initialized)
             | otherwise = pure (Right state)
             where
                 bytes = BA.convert raw
-                previousSequence = decodeCount (BS.take 8 bytes)
-                current = sealsInOrder state
-                currentSequence = maximum (0 : map sealSequence current)
-                previousDigest = BS.drop 8 bytes
-                prefixDigest =
-                    checkpointDigest (filter ((<= previousSequence) . sealSequence) current)
-        migrateLegacy raw
-            | BS.length bytes /= 72 = pure (Left ErasureCheckpointMalformed)
-            | previousCount /= currentSequence || previousDigest /= checkpointDigest current =
-                pure (Left ErasureCheckpointMismatch)
-            | otherwise = do
-                initialized <- initializeErasureCheckpoint desk state
-                pure (state <$ initialized)
-            where
-                bytes = BA.convert raw
                 previousCount = decodeCount (BS.take 8 bytes)
-                current = sealsInOrder state
-                currentSequence = maximum (0 : map sealSequence current)
+                currentCount = fromIntegral (length (sealsOf state))
                 previousDigest = BS.drop 8 bytes
+                currentDigest = checkpointDigest (sealsInOrder state)
 
 
 initializeErasureCheckpoint
@@ -425,20 +401,18 @@ initializeErasureCheckpoint desk state = case (deskBook desk, deskPeer desk) of
             Right () -> pure (Right ())
 
 
+-- 件数と、Seal ID 順のダイジェストを持つ。意味が変わる場合は名前を変え、
+-- 古い控えを新しい意味で読まない。
 checkpointLabel :: String
-checkpointLabel = "original-erasure/checkpoint/v2"
-
-
-legacyCheckpointLabel :: String
-legacyCheckpointLabel = "original-erasure/checkpoint"
+checkpointLabel = "original-erasure/checkpoint/v3"
 
 
 checkpointOf :: OriginalErasureState -> ByteString
 checkpointOf state =
-    LBS.toStrict (Builder.toLazyByteString (Builder.word64BE sequenceNumber))
+    LBS.toStrict (Builder.toLazyByteString (Builder.word64BE count))
         <> checkpointDigest (sealsInOrder state)
     where
-        sequenceNumber = maximum (0 : map sealSequence (sealsOf state))
+        count = fromIntegral (length (sealsOf state))
 
 
 checkpointDigest :: [OriginalErasureSealBody] -> ByteString
@@ -536,7 +510,7 @@ peersWithoutSeals desk chronicle state =
 
 
 receiptLabel :: UUID.UUID -> String
-receiptLabel peer = "original-erasure/receipt/v2/" <> T.unpack (UUID.toText peer)
+receiptLabel peer = "original-erasure/receipt/v3/" <> T.unpack (UUID.toText peer)
 
 
 loadOriginalErasure
@@ -559,7 +533,7 @@ loadOriginalErasure at desk lineage chronicle =
                     pure $ do
                         payloads <- sequence decoded
                         let
-                            seals = sortOn (sealSequence . erasureSealBody) [seal | ErasureSealPayload seal <- payloads]
+                            seals = [seal | ErasureSealPayload seal <- payloads]
                             locations = [location | ErasureLocationPayload location <- payloads]
                         withSeals <- foldl' applySeal (Right emptyOriginalErasure) seals
                         foldl' applyLocation (Right withSeals) locations
@@ -665,7 +639,6 @@ validatePayload desk chronicle payload = case payload of
                     /= sealId
                         ( sealBodyFor
                             (sealBook body)
-                            (sealSequence body)
                             (sealEvidence body)
                             (sealArtifact body)
                             (sealContentHash body)
@@ -737,7 +710,11 @@ signingSecret desk = case deskBook desk of
                 Right Nothing -> pure (Left ErasureSigningKeyUnavailable)
                 Right (Just raw) ->
                     pure
-                        (maybe (Left ErasureSigningKeyUnavailable) Right (maybeCryptoError (Ed.secretKey (BA.convert raw))))
+                        ( maybe
+                            (Left ErasureSigningKeyUnavailable)
+                            Right
+                            (maybeCryptoError (Ed.secretKey (BA.convert raw :: ByteString)))
+                        )
 
 
 associatedData :: Desk -> KeyName -> ByteString

@@ -154,5 +154,11 @@
   },
   "s3CredentialsMissing": {
     "text": "S3 の認証情報がありません。OWL_S3_ACCESS_KEY_ID と OWL_S3_SECRET_ACCESS_KEY を設定してから登録してください。認証情報は OS の資格情報ストアに保存されます。"
+  },
+  "errErasureSeal": {
+    "text": "原本抹消の証明を確かめられないため、原本は使えないままです"
+  },
+  "errErasureLocationUnavailable": {
+    "text": "抹消の宣言にある所在が帳簿にないため、それ以上消していません"
   }
 }

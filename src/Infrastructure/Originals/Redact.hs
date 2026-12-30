@@ -13,6 +13,7 @@ import Data.List.NonEmpty (NonEmpty, nonEmpty)
 import Data.Time.Clock (getCurrentTime)
 import Eyrie (Store, localStore)
 import System.Directory (removeFile)
+
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
@@ -46,6 +47,7 @@ import Infrastructure.Lineage.OriginalErasure
     , peersWithoutSeals
     , sealBodyFor
     )
+import Infrastructure.Lineage.Recording (OpenLineage)
 import Infrastructure.OpenBook.Redaction (pendingRedactions)
 import Infrastructure.OpenBook.Session
 import Infrastructure.OpenBook.Session.Lineage (deskFor, recordFolder)
@@ -153,11 +155,9 @@ ensureSeal b evidence =
                     Just (declaration, digest, locations) -> do
                         now <- getCurrentTime
                         let
-                            state = openedState b
                             body =
                                 sealBodyFor
                                     book
-                                    (nextSealSequence (bookOriginalErasure state))
                                     evidenceId
                                     artifact
                                     (E.contentHash evidence)

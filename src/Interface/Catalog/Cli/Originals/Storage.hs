@@ -16,6 +16,8 @@ module Interface.Catalog.Cli.Originals.Storage
     , scanDespiteText
     , putDoneText
     , s3CredentialsMissingText
+    , errErasureSealText
+    , errErasureLocationUnavailableText
     , storageErrorText
     )
 where
@@ -129,6 +131,14 @@ putDoneText lang = putDone (localeOf lang)
 
 s3CredentialsMissingText :: Language -> Text
 s3CredentialsMissingText lang = s3CredentialsMissing (localeOf lang)
+
+
+errErasureSealText :: Language -> Text
+errErasureSealText lang = errErasureSeal (localeOf lang)
+
+
+errErasureLocationUnavailableText :: Language -> Text
+errErasureLocationUnavailableText lang = errErasureLocationUnavailable (localeOf lang)
 
 
 storageErrorText :: Language -> StorageError -> Text
