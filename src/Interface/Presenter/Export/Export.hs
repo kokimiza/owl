@@ -40,6 +40,7 @@ presentOmission lang = \case
     OmissionHledgerDetails -> omissionHledgerDetailsText lang
     OmissionAdvisorMapping -> omissionAdvisorMappingText lang
     OmissionStorageLocations -> omissionStorageLocationsText lang
+    OmissionOriginalErasure -> omissionOriginalErasureText lang
     OmissionUnclassifiedAggregates -> omissionUnclassifiedAggregatesText lang
     OmissionUnclassifiedFields -> omissionUnclassifiedFieldsText lang
     OmissionAuthenticationMaterial -> omissionAuthenticationMaterialText lang

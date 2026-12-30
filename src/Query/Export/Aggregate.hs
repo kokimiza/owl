@@ -89,6 +89,8 @@ aggregateClassification =
       ("storageState", WithheldAggregate OmissionStorageLocations)
     , ("taxState", ExportAggregate)
     , ("redactionState", ExportAggregate)
+    , -- 端末別の原本消去証明と所在。帳簿全体の出力には含めない
+      ("originalErasureState", WithheldAggregate OmissionOriginalErasure)
     , ("membershipState", ExportAggregate)
     , ("actorState", ExportAggregate)
     , ("managementState", ExportAggregate)
