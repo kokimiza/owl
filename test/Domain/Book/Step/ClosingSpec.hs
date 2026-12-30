@@ -9,6 +9,7 @@ import Domain.Book
 import Domain.Book.Account (AccountCommand (..), NewAccount (..))
 import Domain.Book.Step
 import Domain.Event
+import Domain.Shared.Check (CheckStatus (Warning), checkId, mkCheckResult)
 import Support.AppFixtures (bookCreated, proposed)
 import Support.Fixtures
 import Support.History
@@ -26,7 +27,6 @@ import Domain.Reporting.Digest qualified as Digest
 import Domain.Reporting.Figure qualified as Figure
 import Domain.Reporting.State qualified as Saved
 import Domain.Reporting.Statement qualified as Statement
-import Domain.Shared.Check (CheckStatus (Warning), checkId, mkCheckResult)
 
 
 spec :: Spec
@@ -169,7 +169,7 @@ spec = describe "step for closings" $ do
                             c {
                                 Entity.completedChecks =
                                     map
-                                        (\result ->
+                                        ( \result ->
                                             if checkId result == "CHK-PRS-05"
                                                 then mkCheckResult "CHK-PRS-05" Warning []
                                                 else result

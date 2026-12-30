@@ -98,7 +98,7 @@ findUnseen at state close =
         <> [ result
            | result <- results
            , isBlocking (checkStatus result)
-               || (requiresAcknowledgement (checkStatus result) && isMissed result)
+                || (requiresAcknowledgement (checkStatus result) && isMissed result)
            ]
     where
         coverage = Closing.closeCoverage close

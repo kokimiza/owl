@@ -150,12 +150,15 @@ spec = describe "step for assessments" $ do
     it "rejects an assessment whose knowledge date is after its recording day" $ do
         let
             future = \case
-                AssessmentEvent (Assessment.AssessmentProposed (Entity.Assessment i content because refs actor recorded policy status)) ->
+                AssessmentEvent
+                    ( Assessment.AssessmentProposed
+                            (Entity.Assessment i content because refs actor recorded policy status)
+                        ) ->
                     [ AssessmentEvent
                         ( Assessment.AssessmentProposed
                             ( Entity.Assessment
                                 i
-                                (case content of
+                                ( case content of
                                     Assessment.ErrorContent subjects _ a b c conclusion periods ->
                                         Assessment.ErrorContent subjects (Fact.Declared (day 2027 3 3)) a b c conclusion periods
                                     other -> other
