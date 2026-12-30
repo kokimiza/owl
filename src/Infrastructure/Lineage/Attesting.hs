@@ -18,7 +18,7 @@ import Data.ByteArray (convert)
 import Data.Foldable (find)
 import Data.Functor ((<&>))
 import Data.Maybe (mapMaybe)
-import Eyrie hiding (Judged, Refusal, Signed (..), Standpoint (..), Trouble)
+import Eyrie hiding (Judged, Name, Refusal, Signed (..), Standpoint (..), Trouble)
 
 import Data.Set qualified as Set
 
