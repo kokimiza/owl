@@ -5,7 +5,7 @@
 ウォームアップ 1 回の後、5 回の中央値。
 
 測るのは**このプロセスの中で**入口を呼んだ時間で、プロセスの起動・終了は含まない。ウォームアップの後なので、
-OS のファイルキャッシュも温まっている。@no attestations@ は検証の証明のキャッシュ（9.13.1）だけを消した時間で、
+OS のファイルキャッシュも温まっている。@without copies@ は検証済みの写しだけを消してから測った時間で、
 OS のキャッシュが冷えた状態でも、プロセスの起動からの時間でもない。
 
 鍵は 'fileKeyStore'（ファイル）から読むので、OS の資格情報ストアの時間は含まない。代わりにコマンドごとの
@@ -55,6 +55,7 @@ import Application.Port.Transaction.RecordTransaction
 import Domain.Shared.Actor (declaredUser)
 import Infrastructure.Crypto.KeyStore (KeyStore (..))
 import Infrastructure.OpenBook
+import Infrastructure.OpenBook.Session.Lineage (recordFolder)
 import Infrastructure.Store.AttestationCache (attestationCachePath)
 import Infrastructure.Store.Layout (objectsDir)
 import Infrastructure.Store.Pack (packCapacity, packFiles, packLoose)
@@ -115,7 +116,8 @@ measureIn once count dir = do
                 copyTree copy fresh
         copyTree root copy
         -- 残してある帳簿がばらのファイルのままなら、書込の後と同じ形にまとめる（9.5.4）
-        _ <- packLoose packCapacity copy
+        recorded <- doesDirectoryExist (recordFolder copy)
+        when (not recorded) (packLoose packCapacity copy >> pure ())
         status <- invoke copy ["status"]
         trace <- invoke copy ["trace", T.unpack entry]
         check <- invoke copy ["check"]
@@ -171,7 +173,7 @@ measureAll (Measure keys keyReads count) root renew status trace finalize check 
     warm "owl status" 3 (run keys status)
     warm "owl trace" 2 (run keys trace)
     warm "owl check" 15 (run keys check)
-    noAttestations "owl status (no attestations)" root (run keys status)
+    withoutCopies root (run keys status)
     -- 1 回ごとに報告書を記録する前の複製から複製し直す（確定するたびに報告書が記録され、帳簿が大きくなるため）
     writeIORef keyReads 0
     warmFor "owl report finalize bs" (5 + allowance) renew (run keys finalize)
@@ -255,11 +257,21 @@ referenceBaseline count = 8.35 * fromIntegral count / 10000
 -- | オブジェクトのファイル（ばらのものと Pack）をすべて読む（中身は使わない）。
 readObjects :: FilePath -> IO ()
 readObjects root = do
-    shards <- listDirectory (objectsDir root)
-    packFiles root >>= traverse_ (\file -> BS.readFile file >>= evaluate . BS.length)
-    for_ shards \shard -> do
-        files <- listDirectory (objectsDir root </> shard)
-        for_ files \file -> BS.readFile (objectsDir root </> shard </> file) >>= evaluate . BS.length
+    let
+        record = recordFolder root
+        readOne file = BS.readFile file >>= evaluate . BS.length
+        readFolder dir = listDirectory dir >>= traverse_ (readOne . (dir </>))
+    recorded <- doesDirectoryExist record
+    if recorded
+        then for_ ["commits", "packs"] \folder -> do
+            let
+                dir = record </> folder
+            exists <- doesDirectoryExist dir
+            when exists (readFolder dir)
+        else do
+            shards <- listDirectory (objectsDir root)
+            packFiles root >>= traverse_ readOne
+            for_ shards (readFolder . (objectsDir root </>))
 
 
 -- | 目標のない基準の時間：ウォームアップ 1 回の後、5 回の中央値。
@@ -284,9 +296,21 @@ warmFor name target prepare action = do
 {- | 検証の証明（9.13.1）を消してから一度だけ測る（キャッシュの作り直しを含む）。OS のファイルキャッシュは
 温まったまま、プロセスの起動も含まない。
 -}
-noAttestations :: String -> FilePath -> IO () -> IO ()
-noAttestations name root action = do
-    removeFile (attestationCachePath root)
+withoutCopies :: FilePath -> IO () -> IO ()
+withoutCopies root action = do
+    let
+        record = recordFolder root
+    recorded <- doesDirectoryExist record
+    if recorded
+        then do
+            -- 作業用の複製だけを対象にする。正本と位置の証言はそのまま残す。
+            let
+                local = record </> "local"
+            exists <- doesDirectoryExist local
+            when exists (removeDirectoryRecursive local)
+        else removeFile (attestationCachePath root)
+    let
+        name = "owl status (without copies)" :: String
     (elapsed, ()) <- timedOnce action
     printf "%-28s %8.2f s\n" name elapsed
 
