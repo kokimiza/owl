@@ -24,6 +24,7 @@ import Domain.Shared.Id (Id (..))
 import Infrastructure.Crypto.KeyStore (KeySlot (..), KeyStore, readKey)
 import Infrastructure.Engine (EvidencePiece (..))
 import Infrastructure.OpenBook.Session (OpenBook (..))
+import Infrastructure.Store.BookKey (currentEvidenceKey)
 
 import Infrastructure.Crypto qualified as Crypto
 
@@ -91,6 +92,7 @@ aad evidence offset total =
 
 
 evidenceKey :: KeyStore -> OpenBook -> IO (Maybe ScrubbedBytes)
+evidenceKey keys b | Just _ <- openedChronicle b = fmap snd <$> currentEvidenceKey (b {openedKeys = keys})
 evidenceKey keys b = case openedRepository b of
     Nothing -> pure Nothing
     Just (Id repository) -> go 1 Nothing
