@@ -108,20 +108,28 @@ def settle(peers):
         lines = peer.owl("log", "--book", BOOK).splitlines()
         records = {line.split()[0] for line in lines if line.startswith("TX-")}
         merges = sum("Merge Tx (" in line for line in lines)
-        return records, merges
+        parents = {
+            parent
+            for line in lines if line.strip().startswith("Parents: ")
+            for parent in line.strip().removeprefix("Parents: ").split(", ")
+            if parent.startswith("TX-")
+        }
+        return records, merges, records - parents
 
     def same():
         histories = each(peers, history)
-        ids = {frozenset(records) for records, _ in histories}
-        return len(ids) == 1, [(len(records), merges) for records, merges in histories]
+        # 全員が同じ分岐を持つだけの時点で、統合が済んだとは数えない。
+        ids = {frozenset(records) for records, _, _ in histories}
+        settled = len(ids) == 1 and all(len(tips) == 1 for _, _, tips in histories)
+        return settled, [(len(records), merges, len(tips)) for records, merges, tips in histories]
 
-    eventually("全端末の履歴が揃わない（記録の数・統合の数）", same)
+    eventually("全端末の履歴が揃わない（記録の数・統合の数・先端の数）", same)
     before = each(peers, history)
     time.sleep(10)
     after = each(peers, history)
     if before != after:
-        raise Failed(f"揃った後も履歴が変わり続ける：{[(len(r), m) for r, m in after]}")
-    records, merges = after[0]
+        raise Failed(f"揃った後も履歴が変わり続ける：{[(len(r), m) for r, m, _ in after]}")
+    records, merges, _ = after[0]
     if merges > len(records) - merges:
         raise Failed(f"統合が多すぎる：記録 {len(records) - merges} 件に統合 {merges} 件")
     print(f"    記録 {len(records) - merges} 件・統合 {merges} 件", flush=True)
