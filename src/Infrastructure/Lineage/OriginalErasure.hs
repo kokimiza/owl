@@ -174,7 +174,8 @@ logicalSealValue book sequenceNumber evidence artifact contentHash declaration d
 
 
 sealAttachment
-    :: Desk
+    :: Store
+    -> Desk
     -> OpenLineage
     -> Chronicle
     -> OriginalErasureSeal
@@ -235,7 +236,8 @@ sealAttachment desk lineage chronicle seal = do
 
 
 locationErasedAttachment
-    :: Desk
+    :: Store
+    -> Desk
     -> OpenLineage
     -> Chronicle
     -> OriginalErasureSealBody
@@ -279,8 +281,8 @@ appendSeal
     -> Chronicle
     -> OriginalErasureSeal
     -> IO (Either OriginalErasureCodecError OpenLineage)
-appendSeal desk lineage chronicle seal =
-    loadOriginalErasure desk lineage chronicle >>= \case
+appendSeal at desk lineage chronicle seal =
+    loadOriginalErasure at desk lineage chronicle >>= \case
         Left failure -> pure (Left failure)
         Right current ->
             checkErasureCheckpoint desk chronicle current >>= \case
@@ -296,7 +298,7 @@ appendSeal desk lineage chronicle seal =
                 sealAttachment desk lineage chronicle seal >>= \case
                     Left failure -> pure (Left failure)
                     Right attachment ->
-                        attachRecordAttachments (deskStore desk) lineage [attachment] >>= \case
+                        attachRecordAttachments at lineage [attachment] >>= \case
                             Left _ -> pure (Left ErasureAttachmentStoreFailure)
                             Right updated -> pure (Right updated)
 
@@ -308,7 +310,7 @@ appendLocationErased
     -> OriginalErasureSealBody
     -> OriginalLocationErased
     -> IO (Either OriginalErasureCodecError OpenLineage)
-appendLocationErased desk lineage chronicle body erased =
+appendLocationErased at desk lineage chronicle body erased =
     locationErasedAttachment desk lineage chronicle body erased >>= \case
         Left failure -> pure (Left failure)
         Right attachment ->
@@ -434,7 +436,7 @@ legacyCheckpointLabel = "original-erasure/checkpoint"
 checkpointOf :: OriginalErasureState -> ByteString
 checkpointOf state =
     LBS.toStrict (Builder.toLazyByteString (Builder.word64BE sequenceNumber))
-        <> TE.encodeUtf8 (digestHex (checkpointDigest (sealsInOrder state)))
+        <> checkpointDigest (sealsInOrder state)
     where
         sequenceNumber = maximum (0 : map sealSequence (sealsOf state))
 
@@ -454,17 +456,18 @@ decodeCount = BS.foldl' (\count byte -> (shiftL count 8) .|. fromIntegral byte) 
 
 
 recordPeerReceipt
-    :: Desk
+    :: Store
+    -> Desk
     -> OpenLineage
     -> Chronicle
     -> PeerId
     -> ByteString
     -> IO (Either OriginalErasureCodecError Bool)
-recordPeerReceipt desk lineage chronicle peer hello =
+recordPeerReceipt at desk lineage chronicle peer hello =
     case readGreeting hello of
         Left _ -> pure (Left ErasureAttachmentMalformed)
         Right greeting -> do
-            named <- recordAttachmentsNamed (deskStore desk) lineage
+            named <- recordAttachmentsNamed at lineage
             case named of
                 Left _ -> pure (Left ErasureAttachmentStoreFailure)
                 Right local -> do
@@ -477,7 +480,7 @@ recordPeerReceipt desk lineage chronicle peer hello =
                     if not active
                         then pure (Right False)
                         else
-                            loadOriginalErasure desk lineage chronicle >>= \case
+                            loadOriginalErasure at desk lineage chronicle >>= \case
                                 Left failure -> writeReceipt (BS.replicate 72 0) (Left failure)
                                 Right loaded ->
                                     checkErasureCheckpoint desk chronicle loaded >>= \case
@@ -537,12 +540,13 @@ receiptLabel peer = "original-erasure/receipt/v2/" <> T.unpack (UUID.toText peer
 
 
 loadOriginalErasure
-    :: Desk
+    :: Store
+    -> Desk
     -> OpenLineage
     -> Chronicle
     -> IO (Either OriginalErasureCodecError OriginalErasureState)
-loadOriginalErasure desk lineage chronicle =
-    recordAttachments (deskStore desk) lineage >>= \case
+loadOriginalErasure at desk lineage chronicle =
+    recordAttachments at lineage >>= \case
         Left _ -> pure (Left ErasureAttachmentStoreFailure)
         Right attachments -> do
             let
@@ -558,7 +562,7 @@ loadOriginalErasure desk lineage chronicle =
                             seals = sortOn (sealSequence . erasureSealBody) [seal | ErasureSealPayload seal <- payloads]
                             locations = [location | ErasureLocationPayload location <- payloads]
                         withSeals <- foldl' applySeal (Right emptyOriginalErasure) seals
-                        foldl' applyLocation withSeals locations
+                        foldl' applyLocation (Right withSeals) locations
     where
         applySeal result seal = do
             state <- result
