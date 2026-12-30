@@ -11,7 +11,7 @@ module Domain.Book.Admission
     )
 where
 
-import Control.Monad (unless, when)
+import Control.Monad (foldM, unless, when)
 import Data.Bifunctor (first)
 import Data.Foldable (toList)
 import Data.List (partition)
@@ -23,12 +23,13 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
 import Domain.Actor.RecordedEvents (ActorRefusal)
+import Domain.Book (BookCommand (WriteJournal), decideReceived)
 import Domain.Book.AuthoredTx
 import Domain.Book.Merge (Merged (..), mergeBranches)
 import Domain.Book.Merge.Identity (mergeEpoch, mergePeer)
 import Domain.Book.RedactionScope (declaredValues)
 import Domain.Book.Revocation (beyondRevocation)
-import Domain.Book.State (BookState, bookMembership, emptyBookState)
+import Domain.Book.State (BookState, applyEvent, bookMembership, emptyBookState)
 import Domain.Book.Transaction (TxLink (..))
 import Domain.Book.TxHistory
 import Domain.Book.Withdrawal (isWithdrawalOnly)
@@ -38,6 +39,7 @@ import Domain.Shared.Digest (TxDigest)
 import Domain.Shared.Id (Id, Kind (KTx))
 
 import Domain.Book.Transaction qualified as Tx
+import Domain.Ledger.Journal qualified as Journal
 
 
 -- | 正本の Tx か、受け取った候補。
@@ -215,8 +217,18 @@ judge checkActor known tx = case Map.lookup (idOf tx) known of
         unless
             (isMembershipAuthorized (bookMembership ancestor) (receivedAuthored tx))
             (Left (AuthorRefused NotPermitted))
+        _ <- foldM checkPosting ancestor (authoredEvents (receivedAuthored tx))
         pure Admitted
     where
+        -- 同じ Tx の下書きを反映した時点で、祖先の締めと貸借を確かめる。
+        checkPosting state event = do
+            case event of
+                JournalEvent (Journal.JournalPosted i _) -> do
+                    _ <- first (const NotReplayable) (decideReceived (WriteJournal (Journal.Post i [])) state)
+                    pure ()
+                _ -> pure ()
+            pure (applyEvent state event)
+
         history = historyOf (tx : Map.elems known)
         toRefusal = \case
             BrokenLineage _ -> BrokenGraph

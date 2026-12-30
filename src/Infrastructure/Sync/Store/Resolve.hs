@@ -24,13 +24,13 @@ import Eyrie
     , Held (..)
     , KeyFailure (Declined)
     , Need (Key)
+    , lackedBy
     , localStore
     , locate
     , position
     , refersTo
     , resolve
     , result
-    , summary
     , waiting
     )
 import System.Directory (doesDirectoryExist)
@@ -430,7 +430,7 @@ resolveLocked keys root peer desk tips excluded reason actor approving state =
                 Right (Just found) -> pure found
                 _ -> throwError (ResolveNotSaved (StoreFailed KeyStoreUnavailableReason))
         let
-            byTx = Map.fromList [(txOf commit, commit) | commit <- Set.toList (summary r)]
+            byTx = Map.fromList [(txOf commit, commit) | commit <- lackedBy r Set.empty]
             drops =
                 Set.fromList
                     [ ref

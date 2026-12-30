@@ -31,7 +31,15 @@ import Domain.Authority (Change (HandingKey), Permission (DeviceOf))
 import Domain.Authority.Carried (Carried (..))
 import Domain.Authority.Key (recordKeyNameBytes)
 import Domain.Authority.Speaker (claimOf)
-import Domain.Book (BookId, BookState, TxHeader (..), TxLink (..), applyEvent, noteTransaction)
+import Domain.Book
+    ( BookId
+    , BookState
+    , TxHeader (..)
+    , TxLink (..)
+    , applyEvent
+    , bookRedactions
+    , noteTransaction
+    )
 import Domain.Book.Merge (mergeRule)
 import Domain.Book.Step (Judged (..))
 import Domain.Event (DomainEvent (..))
@@ -44,6 +52,8 @@ import Infrastructure.Lineage.Application (Objection, txOf)
 import Infrastructure.Lineage.Spoken
 import Infrastructure.Lineage.Unveil
 
+import Domain.Redaction qualified as Redaction
+
 
 -- | 読む側の帳簿。
 data Chronicle = Chronicle {
@@ -51,10 +61,11 @@ data Chronicle = Chronicle {
     , transcript :: [(TxHeader, [DomainEvent])]
     -- ^ 採用された記録。親が子より先に並ぶ。解決で外したものも含む
     , writtenBy :: Map (Id 'KTx) PeerId
+    -- ^ 記録した端末。復旧の鍵で書いた記録と、統合にはない
+    , commitIds :: Map (Id 'KTx) CommitId
+    -- ^ 抹消値の参照を Tx の値番号から Eyrie の commit に結び付ける
     , txDigests :: Map (Id 'KTx) TxDigest
-    {- ^ 記録の識別子から作る Tx のダイジェスト。親の照合に使う
-    ^ 記録した端末。復旧の鍵で書いた記録と、統合にはない
-    -}
+    -- ^ 記録の識別子から作る Tx のダイジェスト。親の照合に使う
     , beyond :: [Id 'KTx]
     -- ^ 合わないので入れていない、ほかの系列の先端。なければ、採用された記録のすべてが入っている
     , readUpTo :: Set CommitId
@@ -76,6 +87,7 @@ data Told = Told {
     toldHeader :: TxHeader
     , toldEvents :: [DomainEvent]
     , toldBy :: Maybe PeerId
+    , toldCommit :: CommitId
     , toldDigest :: TxDigest
     , toldKeys :: [ByteString]
     }
@@ -93,13 +105,28 @@ chronicleOf book range judged r = fmap finished <$> toldIn book range r
         included = Set.map refersTo (upTo range)
         finished (found, told) =
             let
-                wording = wordingFrom (erasures r) (notArrived r) found
-                records = [(toldHeader one, unveil wording (toldEvents one)) | one <- reverse told]
+                plainRecords = [(toldHeader one, toldEvents one) | one <- reverse told]
+                commitByTx = Map.fromList [(txId (toldHeader one), toldCommit one) | one <- told]
+                declared =
+                    Set.fromList
+                        [ ValueRef commit (Redaction.redactedSlot value)
+                        | (_, events) <- plainRecords
+                        , RedactionEvent (Redaction.ValuesRedacted values _ _) <- events
+                        , value <- NE.toList values
+                        , Redaction.isValueRedacted
+                            (Redaction.redactedTx value)
+                            (Redaction.redactedSlot value)
+                            (bookRedactions (judgedBook judged))
+                        , Just commit <- [Map.lookup (Redaction.redactedTx value) commitByTx]
+                        ]
+                wording = wordingFrom (erasures r <> declared) (notArrived r) found
+                records = [(header, unveil wording events) | (header, events) <- plainRecords]
             in
                 Chronicle {
                     chronicled = foldl' noteTransaction (unveil wording (judgedBook judged)) records
                     , transcript = records
                     , writtenBy = Map.fromList [(txId (toldHeader one), peer) | one <- told, Just peer <- [toldBy one]]
+                    , commitIds = Map.fromList [(txId (toldHeader one), toldCommit one) | one <- told]
                     , txDigests = Map.fromList [(txId (toldHeader one), toldDigest one) | one <- told]
                     , beyond = map txOf (Set.toList (Set.difference (adoptedHeads (calculated r)) included))
                     , readUpTo = included
@@ -131,13 +158,15 @@ followed book earlier r
     where
         one top before' (found, told) = case told of
             [single]
-                | Follows parent <- txLink header
+                | null [() | RedactionEvent Redaction.ValuesRedacted {} <- toldEvents single]
+                , Follows parent <- txLink header
                 , parent == txOf before' ->
                     Just
                         earlier {
                             chronicled = noteTransaction (foldl' applyEvent (chronicled earlier) events) (header, [])
                             , transcript = transcript earlier <> [(header, events)]
                             , writtenBy = maybe id (Map.insert (txId header)) (toldBy single) (writtenBy earlier)
+                            , commitIds = Map.insert (txId header) (toldCommit single) (commitIds earlier)
                             , txDigests = Map.insert (txId header) (toldDigest single) (txDigests earlier)
                             , keyVersions =
                                 foldl'
@@ -175,6 +204,7 @@ tell book entry =
         (TxHeader book (txOf (identity print')) link actor at)
         events
         peer
+        (identity print')
         (sha256 (commitIdBytes (identity print')))
         keys
     where

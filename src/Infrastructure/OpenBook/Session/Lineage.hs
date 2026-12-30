@@ -8,39 +8,56 @@ module Infrastructure.OpenBook.Session.Lineage
     , sandboxRecordFolder
     , deskFor
     , lineageIn
+    , pendingInLineage
     , storeErrorOf
     , noticeChecks
     )
 where
 
+import Data.Foldable (toList)
+import Data.List.NonEmpty (nonEmpty)
+import Data.Time.Clock (getCurrentTime)
 import Data.UUID.Types (UUID)
 import Eyrie (Warning (..), localStore)
 import System.Directory (doesDirectoryExist)
 import System.FilePath ((</>))
 
-import Domain.Book (BookId)
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
+import Eyrie qualified
+
+import Domain.Authority.Recorded (Name (DeviceName))
+import Domain.Book (BookId, bookMembership, bookRedactions)
+import Domain.Book.Erasure
+import Domain.Book.RedactionScope (declaredValues)
 import Domain.Book.State (withOriginalErasure)
 import Domain.Management.Tags (SandboxId)
+import Domain.Membership (Member (..), PeerId, findAllMembers)
 import Domain.OriginalErasure
     ( unconfirmOriginalErasure
     , unconfirmedOriginalErasure
     )
+import Domain.Redaction (RedactedValue (..), isValueRedacted)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Crypto.KeyStore (KeyStore)
+import Infrastructure.Lineage.Application (txOf)
+import Infrastructure.Lineage.Attesting (principalNamed)
 import Infrastructure.Lineage.Chronicle (Chronicle (..))
 import Infrastructure.Lineage.KeyRing (Desk (..))
 import Infrastructure.Lineage.OriginalErasure (checkErasureCheckpoint, loadOriginalErasure)
 import Infrastructure.Lineage.Recording
     ( Notice (..)
-    , OpenLineage
+    , OpenLineage (..)
     , Trouble (..)
     , noticed
     , noticesOf
     , openLineage
     , readBook
+    , recordErasure
     )
 import Infrastructure.Store.Identity (identityFile, loadIdentity, loadIdentityOrganization)
 import Infrastructure.Store.Layout.Failure (StoreError (..), StoreReason (..))
+import Infrastructure.Store.Tx (PendingRedaction (..))
 import Query.NetworkPulse (StorageNoticeKind (..), TrustCheck (..))
 
 
@@ -56,6 +73,61 @@ sandboxRecordFolder root (Id sandbox) = root </> ".owl" </> "sandbox" </> show s
 
 deskFor :: KeyStore -> UUID -> BookId -> Desk
 deskFor keys peer book = Desk book (Id peer) keys
+
+
+-- | 宣言と各端末の署名済みの位置から、残る値と待つ理由を求める。
+pendingInLineage :: PeerId -> OpenLineage -> Chronicle -> IO [(PendingRedaction, [ErasureHold])]
+pendingInLineage peer (OpenLineage r _) chronicle
+    | null pending && null declarations = pure []
+    | otherwise = do
+        heard <- Eyrie.heardWitnesses r
+        let
+            witnessed = case heard of
+                Left _ -> Map.empty
+                Right summaries ->
+                    Map.fromList
+                        [ (memberPeer member, Set.map txOf (Eyrie.testifiedHeads summary))
+                        | member <- findAllMembers (bookMembership state)
+                        , memberRevokedAt member == Nothing
+                        , Just principal <- [principalNamed r (DeviceName (memberPeer member))]
+                        , Just summary <- [Map.lookup principal summaries]
+                        ]
+            branched =
+                not (null (beyond chronicle))
+                    || Set.size (readUpTo chronicle) /= 1
+                    || not (Map.null (Eyrie.waiting r))
+            holds = erasureHolds peer witnessed history branched state
+            reasons =
+                Map.fromList
+                    [ ((redactedTx v, redactedSlot v), holds e)
+                    | e <- declarations
+                    , ErasesValues vs <- [erasureTarget e]
+                    , v <- toList vs
+                    ]
+        pure
+            ( [ (WaitingValues (pure slot), Map.findWithDefault [BranchesRemain | branched] slot reasons)
+              | slot <- pending
+              ]
+                <> [ (WaitingOriginal evidence, why)
+                   | e <- declarations
+                   , ErasesOriginal evidence <- [erasureTarget e]
+                   , let
+                        why = holds e
+                   , not (null why)
+                   ]
+            )
+    where
+        state = chronicled chronicle
+        history = transcript chronicle
+        declarations = declaredErasures history
+        pending =
+            [ (tx, n)
+            | (tx, ns) <- Map.toList (declaredValues (map snd history))
+            , Just commit <- [Map.lookup tx (commitIds chronicle)]
+            , n <- Set.toList ns
+            , isValueRedacted tx n (bookRedactions state)
+            , Set.notMember (Eyrie.ValueRef commit n) (readWithout chronicle)
+            ]
 
 
 {- | eyrie の記録を開いて読む。
@@ -102,21 +174,14 @@ lineageIn keys peer root storedPresent = do
                             loadOriginalErasure store desk held chronicle >>= \case
                                 Right erasures ->
                                     checkErasureCheckpoint desk chronicle erasures >>= \case
-                                        Right verified ->
-                                            let
-                                                restored = chronicle {chronicled = withOriginalErasure verified (chronicled chronicle)}
-                                            in
-                                                pure (Right (Just (held, restored, noticesOf held)))
+                                        Right verified -> finish desk store held chronicle verified
                                         Left _ ->
-                                            let
-                                                warned = noticed [StorageNotice (ErasureUnchecked 1)] held
-                                                restored =
-                                                    chronicle {
-                                                        chronicled =
-                                                            withOriginalErasure (unconfirmOriginalErasure erasures) (chronicled chronicle)
-                                                        }
-                                            in
-                                                pure (Right (Just (warned, restored, noticesOf warned)))
+                                            finish
+                                                desk
+                                                store
+                                                (noticed [StorageNotice (ErasureUnchecked 1)] held)
+                                                chronicle
+                                                (unconfirmOriginalErasure erasures)
                                 Left _ ->
                                     let
                                         warned = noticed [StorageNotice (ErasureUnchecked 1)] held
@@ -127,6 +192,31 @@ lineageIn keys peer root storedPresent = do
                                                 }
                                     in
                                         pure (Right (Just (warned, restored, noticesOf warned)))
+
+        -- 原本の高水位の確認状態は保ったまま、自由記述の値は各端末の位置の証言で判断する。
+        finish desk store held chronicle originals = do
+            let
+                openedWith lineage current =
+                    let
+                        restored = current {chronicled = withOriginalErasure originals (chronicled current)}
+                    in
+                        Right (Just (lineage, restored, noticesOf lineage))
+            pending <- pendingInLineage (Id peer) held chronicle
+            case nonEmpty
+                [ Eyrie.ValueRef commit n
+                | (WaitingValues slots, []) <- pending
+                , (tx, n) <- toList slots
+                , Just commit <- [Map.lookup tx (commitIds chronicle)]
+                ] of
+                Nothing -> pure (openedWith held chronicle)
+                Just refs -> do
+                    now <- getCurrentTime
+                    recordErasure desk store held now refs >>= \case
+                        Left trouble -> pure (Left (storeErrorOf root trouble))
+                        Right updated ->
+                            readBook desk updated >>= \case
+                                Left trouble -> pure (Left (storeErrorOf root trouble))
+                                Right after -> pure (openedWith updated after)
 
 
 {- | eyrie 側の失敗を、今の画面が扱う保存の失敗に言い換える。一箇所だけで行う。

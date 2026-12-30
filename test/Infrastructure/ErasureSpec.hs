@@ -16,8 +16,10 @@ import System.FilePath ((</>))
 import Test.Hspec
 
 import Data.ByteString qualified as BS
+import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
+import Eyrie qualified
 
 import Application.Command.Chart.AddAccount (addAccount)
 import Application.Command.Journal.CreateDraftJournal (createDraftJournal)
@@ -27,6 +29,10 @@ import Application.Port.Evidence.RedactOriginal (RedactOriginalRequest (..))
 import Application.Port.Journal.CreateDraftJournal (CreateDraftJournalRequest (..))
 import Application.Port.Resolve.Reference (displayEvidenceIn)
 import Domain.Book hiding (createBook)
+import Domain.Book.RedactionScope
+    ( declaredValues
+    , lastUsedOn
+    )
 import Domain.LegalRule (LegalRuleCommand (AdoptRuleSet))
 import Domain.Period.FiscalYear (FiscalYearId (..))
 import Domain.Redaction (RedactableValue (..), RedactionCommand (..))
@@ -35,11 +41,12 @@ import Domain.Shared.Id (Id (..))
 import Domain.Storage (findActiveLocationsOf, locationInput, locationStorage)
 import Domain.Taxpayer (PeriodProfile (..))
 import Infrastructure.Crypto.KeyStore (KeyStore (..))
+import Infrastructure.Lineage.Chronicle (Chronicle (commitIds))
 import Infrastructure.Lineage.Exchange (greeting)
 import Infrastructure.Lineage.OriginalErasure (recordPeerReceipt)
+import Infrastructure.Lineage.Recording (OpenLineage (..))
 import Infrastructure.OpenBook
 import Infrastructure.OpenBook.Session.Lineage (deskFor, recordFolder)
-import Infrastructure.Store.Tx (loadBook, pendingErasures)
 import Support.AppFixtures (draftRequest)
 import Support.ApprovalBook (accepted)
 import Support.Devices
@@ -50,6 +57,7 @@ import Support.TaxpayerFixtures (individualProfile)
 import Domain.Evidence qualified as E
 import Domain.Preservation qualified as P
 import Domain.Taxpayer qualified as Taxpayer
+import Infrastructure.OpenBook qualified as Open
 
 
 secret :: Text
@@ -65,9 +73,27 @@ shownIn book = needle `T.isInfixOf` T.show (openedState book)
 
 -- | この端末のファイルに、宣言した値が残っているか。
 inFiles :: Device -> IO Bool
-inFiles d =
-    not . null . pendingErasures
-        <$> (loadBook (deviceKeys d) (deviceRoot d) (devicePeer d) >>= accepted)
+inFiles d = do
+    book <- open d
+    OpenLineage r _ <- expectJust "a record" (openedLineage book)
+    chronicle <- expectJust "a chronicle" (openedChronicle book)
+    let
+        slots =
+            [ (tx, n)
+            | (tx, ns) <- Map.toList (declaredValues (map snd (openedTxHistory book)))
+            , n <- Set.toList ns
+            ]
+    present <-
+        traverse
+            ( \(tx, n) -> do
+                commit <- expectJust "a declared commit" (Map.lookup tx (commitIds chronicle))
+                Eyrie.readValue r (Eyrie.ValueRef commit n) >>= \case
+                    Right (Eyrie.Present _) -> pure True
+                    Right Eyrie.Erased -> pure False
+                    _ -> fail "declared value is missing or unreadable"
+            )
+            slots
+    pure (or present)
 
 
 holdsOf :: Device -> IO [[ErasureHold]]
@@ -174,7 +200,13 @@ withDescribed run = withThree \code owner second third -> do
     for_ [second, third] (synchronise owner)
     let
         redactable =
-            RedactableValue tx (recordedNumber value) (recordedEvent value) (recordedField value) today []
+            RedactableValue
+                tx
+                (recordedNumber value)
+                (recordedEvent value)
+                (recordedField value)
+                (lastUsedOn today (openedTxHistory drafted) tx (recordedBy value))
+                []
         redacting d = do
             opened <- open d
             (saved, _) <-
@@ -203,6 +235,9 @@ spec = describe "9.15.4 FR-RET-004 宣言した抹消の実体は、すべての
             shownIn reopened `shouldBe` False
             reportProblems (openedReport reopened) `shouldBe` []
             inFiles owner `shouldReturn` True
+            now <- getCurrentTime
+            checked <- Open.checkBook (deviceKeys owner) (devicePeer owner) now (deviceRoot owner) >>= accepted
+            pendingRedactions reopened `shouldReturn` checkedPending checked
             holdsOf owner `shouldReturn` [awaiting [second, third]]
             -- 受け取った端末でも、すぐに出なくなる
             deliver id owner second
@@ -211,23 +246,24 @@ spec = describe "9.15.4 FR-RET-004 宣言した抹消の実体は、すべての
     it "erases it as soon as the last device shows that it received the declaration" $
         withDescribed \_ owner second third redacting -> do
             _ <- redacting owner
-            for_ [second, third] (synchronise owner)
-            exchangeManifests second owner >>= accepted >>= (`shouldBe` True)
+            for_ [second, third] (deliver id owner)
+            deliver (take 1) second owner
             holdsOf owner `shouldReturn` [awaiting [third]]
             inFiles owner `shouldReturn` True
-            exchangeManifests third owner >>= accepted >>= (`shouldBe` True)
+            deliver (take 1) third owner
             inFiles owner `shouldReturn` False
             holdsOf owner `shouldReturn` []
             shownIn <$> open owner `shouldReturn` False
             -- ほかの端末も、それぞれ残りの端末の受け取りを確かめてから消す
             holdsOf second `shouldReturn` [awaiting [third]]
-            exchangeManifests third second >>= accepted >>= (`shouldBe` True)
+            deliver id third second
+            holdsOf second `shouldReturn` []
             inFiles second `shouldReturn` False
     it "stops waiting for a device once it is revoked" $
         withDescribed \code owner second third redacting -> do
             _ <- redacting owner
             synchronise owner second
-            exchangeManifests second owner >>= accepted >>= (`shouldBe` True)
+            deliver (take 1) second owner
             inFiles owner `shouldReturn` True
             session <- open owner
             _ <- revokeWithRotation session (Id (devicePeer third)) lost Nothing code >>= accepted
@@ -236,28 +272,28 @@ spec = describe "9.15.4 FR-RET-004 宣言した抹消の実体は、すべての
     it "keeps waiting while a device refers to records that have not arrived here" $
         withDescribed \_ owner second third redacting -> do
             _ <- redacting owner
-            for_ [second, third] (synchronise owner)
+            for_ [second, third] (deliver id owner)
             record second
-            exchangeManifests third owner >>= accepted >>= (`shouldBe` True)
-            exchangeManifests second owner >>= accepted >>= (`shouldBe` True)
+            deliver (take 1) third owner
+            deliver (take 1) second owner
             holdsOf owner `shouldReturn` [awaiting [second]]
             inFiles owner `shouldReturn` True
             deliver id second owner
             holdsOf owner `shouldReturn` []
             inFiles owner `shouldReturn` False
     it
-        "does not count a manifest signed before the declaration, and waits until parallel records are merged"
+        "does not count a witness signed before the declaration, and waits until parallel records are merged"
         $ withDescribed \_ owner second third redacting -> do
-            for_ [second, third] \d -> exchangeManifests d owner >>= accepted
+            for_ [second, third] \d -> deliver (take 1) d owner
             record second
             _ <- redacting owner
             holdsOf owner `shouldReturn` [awaiting [second, third]]
             deliver id second owner
-            _ <- exchangeManifests second owner >>= accepted
+            _ <- deliver (take 1) second owner
             holdsOf owner `shouldReturn` [awaiting [second, third] <> [BranchesRemain]]
             settle owner
             for_ [second, third] (synchronise owner)
-            traverse_ (\d -> exchangeManifests d owner >>= accepted) [second, third]
+            traverse_ (\d -> deliver (take 1) d owner) [second, third]
             holdsOf owner `shouldReturn` []
             inFiles owner `shouldReturn` False
             listQuarantine (deviceRoot owner) `shouldReturn` []
@@ -292,6 +328,13 @@ spec = describe "9.15.4 FR-RET-004 宣言した抹消の実体は、すべての
                 request = RedactOriginalRequest (displayEvidenceIn (bookEvidence (openedState classified)) key) "本人の求め"
                 redactIn book = redactOriginalFile book disk True evidence request >>= accepted
                 files = Set.fromList <$> listDirectory disk
+            let
+                archive = deviceRoot owner <> "-archive"
+                restored = deviceRoot owner <> "-restored"
+            createDirectoryIfMissing True archive
+            now <- getCurrentTime
+            backup <-
+                backupBook (deviceKeys owner) (deviceRoot owner) (devicePeer owner) archive now >>= accepted
             before' <- files
             Set.size before' `shouldBe` 1
             redactIn classified >>= \case
@@ -315,6 +358,12 @@ spec = describe "9.15.4 FR-RET-004 宣言した抹消の実体は、すべての
             for_ [second, third] (deliver id owner)
             for_ [second, third] (recordErasureReceipt owner)
             ready <- open owner
+            -- 封印前のバックアップには所在が残り、ディスクにもまだ実物がある。
+            _ <- restoreBook (deviceKeys owner) (backupPath backup) restored (devicePeer owner) >>= accepted
+            rolledBack <- open (owner {deviceRoot = restored})
+            findActiveLocationsOf key (bookStorage (openedState rolledBack)) `shouldSatisfy` (not . null)
+            readLocalOriginal rolledBack disk key `shouldReturn` Nothing
+            files `shouldReturn` before'
             brokenKeys <- withoutSigningKeyOnce (openedKeys ready)
             redactIn (ready {openedKeys = brokenKeys}) >>= \case
                 RedactionDone _ results -> map (isLeft . snd) results `shouldBe` [True]
@@ -328,6 +377,12 @@ spec = describe "9.15.4 FR-RET-004 宣言した抹消の実体は、すべての
             doesFileExist (disk </> "missing") `shouldReturn` False
     it "gives the value back when the branch without the declaration is kept" $
         withDescribed \_ owner second third redacting -> do
+            first <- open owner
+            _ <-
+                runUseCase
+                    first
+                    (\env st -> addAccount env st (AddAccountRequest "5195" "自分の科目" "51" True False False False))
+                    >>= accepted
             _ <- redacting owner
             other <- open second
             (added, _) <-
@@ -349,8 +404,9 @@ spec = describe "9.15.4 FR-RET-004 宣言した抹消の実体は、すべての
                     "続ける"
                     >>= accepted
             shownIn <$> open owner `shouldReturn` True
-            inFiles owner `shouldReturn` False
+            holdsOf owner `shouldReturn` []
+            inFiles owner `shouldReturn` True
             -- すべての端末がそろっても、外した宣言で消さない
             for_ [second, third] (synchronise owner)
-            traverse_ (\d -> exchangeManifests d owner >>= accepted) [second, third]
+            traverse_ (\d -> deliver (take 1) d owner) [second, third]
             shownIn <$> open owner `shouldReturn` True

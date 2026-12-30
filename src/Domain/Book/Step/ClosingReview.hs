@@ -92,8 +92,8 @@ isSameEvent a b = isSameButForWording a b
 
 原本ファイルの状態は渡さないので、その検査は未実施になる。`CHK-PRS-05`は帳簿と締めた時刻から再計算して、本文の結果と比べる。
 -}
-findUnseen :: UTCTime -> BookState -> Closing.PeriodClose -> [CheckResult]
-findUnseen at state close =
+findUnseen :: UTCTime -> BookState -> BookState -> Closing.PeriodClose -> [CheckResult]
+findUnseen at state atClosing close =
     preservationMismatch
         <> [ result
            | result <- results
@@ -102,9 +102,10 @@ findUnseen at state close =
            ]
     where
         coverage = Closing.closeCoverage close
-        results = readiness (emptyCheckInputs {checkedAt = Just at}) coverage state
+        results = checksFor state
+        checksFor = readiness (emptyCheckInputs {checkedAt = Just at}) coverage
         recordedPreservation = find ((== "CHK-PRS-05") . checkId) (Closing.closeChecks close)
-        currentPreservation = find ((== "CHK-PRS-05") . checkId) results
+        currentPreservation = find ((== "CHK-PRS-05") . checkId) (checksFor atClosing)
         preservationMismatch = case (recordedPreservation, currentPreservation) of
             (Just recorded, Just current)
                 | recorded /= current ->

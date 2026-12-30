@@ -14,26 +14,29 @@ module Domain.Book.Step
     , nothingJudged
     , Refusal (..)
     , step
+    , stepWithRedactableSlots
     , recordersOf
     )
 where
 
-import Control.Monad (foldM, unless, when)
+import Control.Monad (foldM, guard, unless, when)
 import Data.Bifunctor (bimap, first)
 import Data.Foldable (toList, traverse_)
 import Data.List (tails)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map.Strict (Map)
-import Data.Maybe (isJust, isNothing)
+import Data.Maybe (isJust, isNothing, listToMaybe)
 import Data.Set (Set)
+import Data.Text (Text)
 import Data.Time.Calendar (addDays)
-import Data.Time.Clock (utctDay)
+import Data.Time.Clock (UTCTime, utctDay)
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
 import Domain.Book (BookCommand (..), BookError (..), decideReceived)
 import Domain.Book.Effect (closingEvent)
+import Domain.Book.RedactionScope (describedEvidence, lastUsedIn)
 import Domain.Book.State
 import Domain.Book.Step.Agent
 import Domain.Book.Step.Asset
@@ -55,11 +58,12 @@ import Domain.Book.Step.Statement
 import Domain.Book.Step.Storage
 import Domain.Book.Step.Tax
 import Domain.Book.Step.Writers
-import Domain.Event
+import Domain.Event (DomainEvent (..))
 import Domain.Shared.Id (Id, Kind (KTx))
 
 import Domain.Assessment qualified as Assessment
 import Domain.Book.Account qualified as Account
+import Domain.Book.Context qualified as BookContext
 import Domain.Book.Settings qualified as Settings
 import Domain.Clearing qualified as Clearing
 import Domain.Closing qualified as Closing
@@ -93,12 +97,29 @@ data Judged c = Judged {
     , judgedRoster :: Roster c
     , judgedTransactions :: Map (Id 'KTx) c
     -- ^ 当て終えた記録の、帳簿の中での識別子と名前。記録を指すラベルの付け先を、これで引く
+    , judgedOrder :: Map (Int, c) [DomainEvent]
+    , judgedBasis :: BookState
+    , judgedEventHistory :: Map (Id 'KTx) [DomainEvent]
+    , judgedValueSlots :: Map (Id 'KTx) [(Int, Int, Text)]
+    , judgedRecordedAt :: Map (Id 'KTx) UTCTime
     }
     deriving stock (Eq, Show)
 
 
 nothingJudged :: Judged c
-nothingJudged = Judged emptyBookState noWriters noClearings noDirectory noRoster Map.empty
+nothingJudged =
+    Judged
+        emptyBookState
+        noWriters
+        noClearings
+        noDirectory
+        noRoster
+        Map.empty
+        Map.empty
+        emptyBookState
+        Map.empty
+        Map.empty
+        Map.empty
 
 
 -- | その記録を作ったもののすべて。二つ以上なら、画面に示していない文や登録が履歴にある。
@@ -108,16 +129,38 @@ recordersOf cell = creatorsOf cell . judgedWriters
 
 -- | 一つの記録のイベントを順に当てる。一つでも断れば、記録の全体を当てない。先に、書いた者の権限で足りるかを確かめる。
 step :: Ord c => Standpoint c -> [DomainEvent] -> Judged c -> Either Refusal (Judged c)
-step at events judged =
+step = stepWithRedactableSlots []
+
+
+{- | 値の抹消宣言を、保存形式から得た欄番号・イベント番号と実際の履歴に照らして再判定する。
+Infrastructure が保存形式から欄番号を渡し、Domain が対象記録・値の利用期間・書き手の知識を確認する。
+-}
+stepWithRedactableSlots
+    :: Ord c
+    => [(Int, Int, Text)]
+    -> Standpoint c
+    -> [DomainEvent]
+    -> Judged c
+    -> Either Refusal (Judged c)
+stepWithRedactableSlots slots at events judged =
     checkEntitlement at events (judgedDirectory judged)
         *> checkAttribution at events
         *> checkRecovery at events (judgedRoster judged)
         *> (entered <$> judgeAll (map named events) judged)
     where
+        -- 祖先の最大の深さの次に置く。同じ深さの記録は識別子順にし、受信順に依存させない。
+        depth = case [n | ((n, commit), _) <- Map.toDescList (judgedOrder judged), knows at commit] of
+            [] -> 0
+            n : _ -> n + 1
         entered after =
             after {
                 judgedRoster = enterChanges (self at) (carried (backing at)) (judgedRoster after)
                 , judgedTransactions = Map.insert (selfTx at) (self at) (judgedTransactions after)
+                , judgedOrder = Map.insert (depth, self at) events (judgedOrder judged)
+                , judgedBasis = if null (judgedOrder judged) then judgedBook judged else judgedBasis judged
+                , judgedEventHistory = Map.insert (selfTx at) events (judgedEventHistory after)
+                , judgedValueSlots = Map.insert (selfTx at) slots (judgedValueSlots after)
+                , judgedRecordedAt = Map.insert (selfTx at) (writtenAt at) (judgedRecordedAt after)
                 }
         judgeAll [] state = Right state
         judgeAll (event : following) state = do
@@ -127,6 +170,46 @@ step at events judged =
             ClearingEvent clearing ->
                 ClearingEvent (Clearing.namingRepresentatives (bookClearing (judgedBook judged)) clearing)
             event -> event
+
+
+redactableValue
+    :: Standpoint c
+    -> Judged c
+    -> Redaction.RedactedValue
+    -> Maybe Redaction.RedactableValue
+redactableValue viewpoint state value = do
+    commit <- Map.lookup (Redaction.redactedTx value) (judgedTransactions state)
+    guard (knows viewpoint commit)
+    recordedEvents <- Map.lookup (Redaction.redactedTx value) (judgedEventHistory state)
+    actualEvent <- listToMaybe (drop (Redaction.redactedEvent value) recordedEvents)
+    recordedSlots <- Map.lookup (Redaction.redactedTx value) (judgedValueSlots state)
+    guard
+        ( (Redaction.redactedSlot value, Redaction.redactedEvent value, Redaction.redactedField value)
+            `elem` recordedSlots
+        )
+    let
+        history =
+            [ (tx, at, events)
+            | (tx, events) <- Map.toList (judgedEventHistory state)
+            , Just parent <- [Map.lookup tx (judgedTransactions state)]
+            , knows viewpoint parent
+            , Just at <- [Map.lookup tx (judgedRecordedAt state)]
+            ]
+    lastDay <- lastUsedIn history (Redaction.redactedTx value) actualEvent
+    guard (Redaction.redactedLastDay value == lastDay)
+    pure
+        Redaction.RedactableValue {
+            valueTx = Redaction.redactedTx value
+            , valueSlot = Redaction.redactedSlot value
+            , valueEvent = Redaction.redactedEvent value
+            , valueField = Redaction.redactedField value
+            , valueLastDay = Redaction.redactedLastDay value
+            , valueEvidence = describedEvidence actualEvent
+            }
+
+
+firstRedactedField :: NonEmpty Redaction.RedactedValue -> Text
+firstRedactedField (value :| _) = Redaction.redactedField value
 
 
 -- | 先頭のイベントから始まる一つの操作を当て、残りのイベントを返す。
@@ -160,7 +243,7 @@ judge at event following judged = case event of
                         maybe
                             (Left (NotJudged event))
                             Right
-                            (redecided at known knewTransaction event following book)
+                            (redecided at known knewTransaction judged event following book)
                     again <- first NotAllowed (decideAgain book)
                     unless (isStartOf book again recorded) (Left (DecidedOtherwise event again))
                     checkOthers
@@ -196,6 +279,14 @@ judge at event following judged = case event of
             ContractEvent (Contract.SettlementAssigned i settlement) ->
                 traverse_ (Left . OverwritesUnknown) (findExceeding (knewCell known) i settlement book)
             _ -> Right ()
+        -- 保存評価だけは締めた側の前提で照合する。並行する記録がなければ再生は要らない。
+        atClosing
+            | all (knows at . snd) (Map.keys (judgedOrder judged)) = book
+            | otherwise =
+                foldl'
+                    (foldl' applyEvent)
+                    (judgedBasis judged)
+                    [events | ((_, commit), events) <- Map.toAscList (judgedOrder judged), knows at commit]
         checkOthers = case event of
             -- 転記した人が見ていない直しを、転記したことにしない
             JournalEvent (Journal.JournalPosted i _) ->
@@ -203,7 +294,7 @@ judge at event following judged = case event of
             ClearingEvent (Clearing.ClearingCancelled i _)
                 | Just c <- Clearing.findClearing i (bookClearing book) ->
                     unless (isKnownThroughout at c (judgedClearings judged)) (Left (OverwritesUnknown (ClearingCell i)))
-            ClosingEvent closing | Just close <- closeIn closing -> case findUnseen (writtenAt at) book close of
+            ClosingEvent closing | Just close <- closeIn closing -> case findUnseen (writtenAt at) book atClosing close of
                 [] -> Right ()
                 unseen -> Left (MissedByClosing unseen)
             AssessmentEvent (Assessment.AssessmentProposed assessment) ->
@@ -344,11 +435,12 @@ redecided
     :: Standpoint c
     -> Knowledge
     -> (Id 'KTx -> Bool)
+    -> Judged c
     -> DomainEvent
     -> [DomainEvent]
     -> BookState
     -> Maybe (BookState -> Either [BookError] [DomainEvent])
-redecided at known knewTransaction event following book = case event of
+redecided at known knewTransaction judged event following book = case event of
     BookEvent (Settings.BookCreated created) -> Just \state ->
         if isJust (bookIdentity state)
             then Left [BookAlreadyCreated]
@@ -393,10 +485,20 @@ redecided at known knewTransaction event following book = case event of
     StorageEvent storage -> Just (redecideStorage (knewAny known) storage)
     RedactionEvent (Redaction.OriginalRedacted evidence _ reason today _) ->
         Just (redecideOriginalRedaction (knewAny known) evidence reason today)
-    -- 値の抹消の宣言は、まだ断る。欄の名前と関わる最も遅い日が宣言の自己申告で、
-    -- 消し先の記録の実際の値と照らす手段が step にないため、保存期間中の帳簿の値を
-    -- 控えと名乗って消せてしまう。値の所在を裁く側で確かめられるようになるまで開けない
-    RedactionEvent (Redaction.ValuesRedacted {}) -> Nothing
+    RedactionEvent redaction@(Redaction.ValuesRedacted values reason today) ->
+        ( \actual bookState ->
+            let
+                redactionEvent = RedactionEvent redaction
+                context = BookContext.redactionContext bookState
+                redactionCommand = Redaction.RedactValues actual reason today
+            in
+                case Redaction.decideRedaction context redactionCommand (bookRedactions bookState) of
+                    Right ([Redaction.ValuesRedacted checked _ _], [])
+                        | checked == values -> Right [redactionEvent]
+                    Right _ -> Left [BookRedactionError (Redaction.NotRedactable (firstRedactedField values))]
+                    Left problems -> Left (map BookRedactionError problems)
+        )
+            <$> traverse (redactableValue at judged) values
     LabelEvent (Label.LabelAttached name tx) -> Just \state ->
         -- 同じ名前が並行して別の記録に付いたら、どちらも残す。知っていた名前の付け替えは断る
         let

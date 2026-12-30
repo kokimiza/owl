@@ -27,7 +27,7 @@ import Application.Command.Policy.AdoptPolicyVersion (adoptPolicyVersion)
 import Application.Command.Transaction.RecordTransaction (recordTransaction)
 import Application.Port.Policy.AdoptPolicyVersion
 import Domain.Actor (ActorClaim (..), credentialId, credentialKey, maxSessionLength)
-import Domain.Book (TxHeader (txId), bookLedger, bookPolicies)
+import Domain.Book (bookLedger, bookPolicies)
 import Domain.Book.Account (AccountId)
 import Domain.Ledger.JournalEntry (deriveNetByAccount)
 import Domain.Management.Tags (SandboxId)
@@ -209,14 +209,13 @@ spec = describe "仮想帳簿（6.24.8）" do
     for_
         [
             ( "途中の Tx が欠けた"
-            , \root i _ -> commitFiles root i >>= \files -> for_ (take 1 files) removeFile
+            , \_ _ middle -> removeFile middle
             )
         ,
             ( "Tx が書き換わった"
-            , \root i _ ->
-                commitFiles root i >>= \files -> for_ (take 1 files) \file -> do
-                    bytes <- BS.readFile file
-                    BS.writeFile file (BS.map (\b -> if b == 65 then 66 else b) bytes)
+            , \_ _ middle -> do
+                bytes <- BS.readFile middle
+                BS.writeFile middle (BS.drop 1 bytes)
             )
         ,
             ( "起点の記録がない"
@@ -231,12 +230,19 @@ spec = describe "仮想帳簿（6.24.8）" do
             it ("MG16 " <> what <> "仮想帳簿は開かず、正本に切り替えない。正本には戻せる") $
                 withApprovalBook \given -> do
                     (i, opened) <- simulated given
-                    twice <- record opened >>= record
-                    txs <- case openedSource twice of
-                        InSandbox sandbox -> pure [txId header | (header, _) <- sandboxTxs sandbox]
+                    let
+                        files = commitFiles (approvalRoot given) i
+                    previousFiles <- files
+                    once <- record opened
+                    newFiles <- files
+                    middle <- case filter (`notElem` previousFiles) newFiles of
+                        [file] -> pure file
+                        _ -> fail "expected one new sandbox commit"
+                    twice <- record once
+                    case openedSource twice of
+                        InSandbox sandbox -> length (sandboxTxs sandbox) `shouldBe` 2
                         Canonical -> fail "not in a sandbox"
-                    length txs `shouldBe` 2
-                    () <- damage (approvalRoot given) i txs
+                    () <- damage (approvalRoot given) i middle
                     reopened given >>= (`shouldSatisfy` either (const True) (const False)) . fmap openedTips
                     leaveSandbox (approvalRoot given) >>= accepted
                     back <- reopened given >>= accepted

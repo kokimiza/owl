@@ -42,7 +42,9 @@ import Domain.Redaction (RedactionEvent (ValuesRedacted), isValueRedacted)
 import Domain.Shared.Digest (digestHex)
 import Domain.Shared.Id (Id (..), Kind (..))
 import Infrastructure.Codec.Compact
+import Infrastructure.Codec.Redactable (Slot (..), slotsOf)
 import Infrastructure.Codec.Remark
+import Infrastructure.Codec.Stored (toStored)
 import Infrastructure.Lineage.Ruling
 import Infrastructure.Lineage.Signing
 import Infrastructure.Lineage.Spoken
@@ -95,7 +97,14 @@ bookApplication book org chosen' =
             Parts carried events erased <- arranged (spoken entry)
             traverse_ within events
             checkErased state events erased
-            first Refused (step (standpointOf at (spokenBy entry) remark carried) events state)
+            first
+                Refused
+                ( stepWithRedactableSlots
+                    [(slotNumber slot, slotEvent slot, slotField slot) | slot <- slotsOf (map toStored events)]
+                    (standpointOf at (spokenBy entry) remark carried)
+                    events
+                    state
+                )
         within = \case
             MembershipEvent (OrganizationCreated i _ _ _ _) | i /= org -> Left FromElsewhere
             BookEvent (BookCreated created) | bookId created /= book -> Left FromElsewhere

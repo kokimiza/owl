@@ -113,14 +113,17 @@ class Terminal:
                 return found
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                raise Failed(f"{pattern!r} が {timeout} 秒以内に現れない。ここまでの出力：\n{self.seen}")
+                raise Failed(f"{pattern!r} が {timeout} 秒以内に現れない。ここまでの出力：\n{self.safe_output()}")
             try:
                 chunk = self.chunks.get(timeout=remaining)
             except queue.Empty:
                 continue
             if chunk is None:
-                raise Failed(f"{pattern!r} の前に終わった。ここまでの出力：\n{self.seen}")
+                raise Failed(f"{pattern!r} の前に終わった。ここまでの出力：\n{self.safe_output()}")
             self.seen += chunk
+
+    def safe_output(self):
+        return re.sub(r"(?m)^(?:[a-z]+ ){23}[a-z]+\s*$", "[hidden]", self.seen)
 
     def send(self, text):
         self.process.stdin.write((text + "\n").encode("utf-8"))
@@ -137,7 +140,7 @@ class Terminal:
             self.process.stdin.close()
         except OSError:
             pass
-        return code, self.seen
+        return code, self.safe_output()
 
 
 def eventually(what, check, timeout=SYNC_WAIT):
@@ -155,13 +158,7 @@ def eventually(what, check, timeout=SYNC_WAIT):
 # 筋書き ---------------------------------------------------------------------
 
 
-def create_book(a):
-    """A：帳簿を作る。24 語の復旧コードのうち 尋ねられた場所の 2 語を答え（9.8.5）、最初の利用者を
-    パスキーなしで登録する（10.3。コンテナにはスマートフォンも Bluetooth もない）。復旧コードを返す。"""
-    t = a.terminal(
-        "init", BOOK, "--name", "e2e", "--entity", "E2E", "--fy-start", "2027-01-01",
-        "--office-name", "Head", "--office-address", "Tokyo", "--office-opened-on", "2027-01-01",
-    )
+def confirm_code(t):
     t.expect(r"Write down these 24 words")
     words = t.expect(r"^((?:[a-z]+ ){23}[a-z]+)\s*$").group(1).split()
     # 語を隠してから尋ねる。隠した後の画面に語が残らないことも確かめる
@@ -170,17 +167,30 @@ def create_book(a):
     t.expect(r"\x1b\[2J.*\x1b\[\?1049l")
     for position in t.expect(r"Enter the words (\d+) and (\d+)").groups():
         t.send(words[int(position) - 1])
+    return " ".join(words)
+
+
+def create_book(a):
+    """A：帳簿を作る。24 語の復旧コードのうち 尋ねられた場所の 2 語を答え（9.8.5）、最初の利用者を
+    パスキーなしで登録する（10.3。コンテナにはスマートフォンも Bluetooth もない）。復旧コードを返す。"""
+    t = a.terminal(
+        "init", BOOK, "--name", "e2e", "--entity", "E2E", "--fy-start", "2027-01-01",
+        "--office-name", "Head", "--office-address", "Tokyo", "--office-opened-on", "2027-01-01",
+    )
+    confirm_code(t)
     t.expect(r"Your name, shown as the author")
     t.send("Alice")
     t.expect(r"Register a passkey on your smartphone now\?")
     t.send("n")
+    # 最初の利用者登録で復旧コードを使い切り、新しいコードに交代する。
+    recovery = confirm_code(t)
     code, out = t.finish()
     if code != 0 or "Created the book." not in out:
         raise Failed(f"A の帳簿を作れない（終了コード {code}）\n{out}")
     users = a.owl("actor", "list", "--book", BOOK)
     if "Alice" not in users:
         raise Failed(f"最初の利用者が登録されていない\n{users}")
-    return " ".join(words)
+    return recovery
 
 
 def copy_book(a, b):

@@ -26,6 +26,7 @@ module Infrastructure.Lineage.Recording
     , plannedCosigners
     , recordPlanned
     , recordIn
+    , recordErasure
     , recoveryKeyFor
     , deliver
     , delivering
@@ -44,7 +45,7 @@ import Control.Monad.IO.Class (liftIO)
 import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
 import Data.Foldable (for_, toList)
-import Data.List.NonEmpty (NonEmpty)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map.Strict (Map)
 import Data.Maybe (listToMaybe, mapMaybe)
 import Data.Set (Set)
@@ -57,8 +58,8 @@ import Eyrie qualified
 
 import Domain.Actor.Registry (ActorId, CredentialId, InvitationId, OrganizationId)
 import Domain.Authority.Key
-import Domain.Authority.Recorded (Unmatched)
-import Domain.Authority.Speaker (Speaker, speakerOf)
+import Domain.Authority.Recorded (Name (DeviceName), Unmatched)
+import Domain.Authority.Speaker (Speaker (..), speakerOf)
 import Domain.Book.Step (Judged (..), Refusal (..))
 import Domain.Book.Step.Claiming (Claim (..), claimAs)
 import Domain.Book.Step.Directory (exchangeKeys)
@@ -66,6 +67,7 @@ import Domain.Event (DomainEvent (..))
 import Domain.Membership (MembershipEvent (..), memberExchangeKeyBytes, memberSigningKeyBytes)
 import Domain.Shared.Actor (Actor)
 import Domain.Shared.Id (Id, Kind (KTx))
+import Infrastructure.Codec.Remark (Remark (..), toRemark)
 import Infrastructure.Crypto.Recovery.Code (RecoveryCode)
 import Infrastructure.Lineage.Application
 import Infrastructure.Lineage.Attesting
@@ -337,6 +339,22 @@ recordPlanned desk at (PlannedRecord (Line r parent _ _ _) plan author' through'
         succeeding = case through' of
             ThisDevice -> Nothing
             Recovering _ code next -> Just (code, next)
+
+
+-- | 全端末の受領を確認した後、確かめた単一の先端にだけ、端末の署名で実体の抹消を記録する。
+recordErasure
+    :: Desk -> Store -> OpenLineage -> UTCTime -> NonEmpty ValueRef -> IO (Either Trouble OpenLineage)
+recordErasure desk store lineage@(OpenLineage r _) now refs = runExceptT do
+    (parent, device) <- case (Set.toList (position r), principalNamed r (DeviceName (deskPeer desk))) of
+        ([top], Just principal) | Map.null (waiting r) -> pure (top, principal)
+        _ -> throwError InConflict
+    signer <- signerAt desk
+    let
+        uses = Map.singleton (whoIs device) (Set.fromList [Owl.DeviceOf (deskPeer desk), Owl.Write])
+    aside <- planning (first Unspeakable (toRemark (Remark (SaidToBe "owl") now uses)))
+    removal <- planning (first Unspeakable (toSpoken (Erasing refs)))
+    after <- written (append r parent device signer (Draft (removal :| []) aside Map.empty))
+    liftIO (afterWriting desk store (noticed (noticesOf lineage) (openedBook after)))
 
 
 -- | 計画して、そのまま書く。

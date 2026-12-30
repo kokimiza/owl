@@ -29,13 +29,15 @@ import Application.Command.Evidence.RedactValues (redactValues)
 import Application.Port.Evidence.RedactValues (RedactValuesRequest (..), SelectedValue (..))
 import Domain.Book (TxHeader (..))
 import Domain.Book.Erasure (ErasureHold (..))
+import Domain.Book.State (bookRedactions)
 import Domain.Event (DomainEvent)
-import Domain.Shared.Id (Id, Kind (KTx))
+import Domain.Redaction (isValueRedacted)
+import Domain.Shared.Id (Id (..), Kind (KTx))
 import Infrastructure.Codec (Stored (..), TxBody (..))
 import Infrastructure.Codec.Redactable (Slot (..), slotsOf)
-import Infrastructure.Lineage.Application (txOf)
 import Infrastructure.Lineage.Chronicle (Chronicle (..))
 import Infrastructure.OpenBook.Session
+import Infrastructure.OpenBook.Session.Lineage (pendingInLineage)
 import Infrastructure.Store.Tx
     ( PendingRedaction (..)
     , StoredBook (..)
@@ -62,14 +64,15 @@ data RecordedValue = RecordedValue {
 recordedValues :: OpenBook -> Id 'KTx -> [RecordedValue]
 recordedValues b t = case openedChronicle b of
     Nothing -> maybe [] (valuesIn t) (Map.lookup t (storedTxs (openedStored b)))
-    Just chronicle -> case [i | i <- Set.toList (readUpTo chronicle), txOf i == t] of
-        [commit] ->
+    Just chronicle -> case Map.lookup t (commitIds chronicle) of
+        Just commit ->
             [ RecordedValue
                 t
                 (slotNumber slot)
                 (slotField slot)
                 (slotEvent slot)
-                ( if ValueRef commit (slotNumber slot) `Set.member` readWithout chronicle
+                ( if isValueRedacted t (slotNumber slot) (bookRedactions (openedState b))
+                    || ValueRef commit (slotNumber slot) `Set.member` readWithout chronicle
                     then Nothing
                     else Just (slotText slot)
                 )
@@ -79,7 +82,7 @@ recordedValues b t = case openedChronicle b of
             , slot <- slotsOf (map toStored events)
             , event <- take 1 (drop (slotEvent slot) events)
             ]
-        _ -> []
+        Nothing -> []
 
 
 valuesIn :: Id 'KTx -> StoredTx -> [RecordedValue]
@@ -159,4 +162,6 @@ redactRecordedValues b confirmed values reason
 原本は保存先を読まないので、消してよくなったものは含まない。
 -}
 pendingRedactions :: OpenBook -> IO [(PendingRedaction, [ErasureHold])]
-pendingRedactions b = pendingRedactionsOf (openedKeys b) (openedRoot b) (openedPeer b) (openedStored b)
+pendingRedactions b = case (openedLineage b, openedChronicle b) of
+    (Just held, Just chronicle) -> pendingInLineage (Id (openedPeer b)) held chronicle
+    _ -> pendingRedactionsOf (openedKeys b) (openedRoot b) (openedPeer b) (openedStored b)

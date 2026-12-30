@@ -1,6 +1,7 @@
 -- | 抹消したい値が、どの記録にいつまで使われているか（設計書 9.15.3）。保存義務の評価の材料にする。
 module Domain.Book.RedactionScope
     ( lastUsedOn
+    , lastUsedIn
     , latestConcurrentDay
     , describedEvidence
     , declaredValues
@@ -10,9 +11,11 @@ where
 import Data.Foldable (toList)
 import Data.List.NonEmpty (nonEmpty)
 import Data.Map.Strict (Map)
+import Data.Maybe (fromMaybe)
 import Data.Set (Set)
 import Data.Time.Calendar (Day)
-import Data.Time.LocalTime (TimeZone, hoursToTimeZone, localDay, utcToLocalTime)
+import Data.Time.Clock (UTCTime)
+import Data.Time.LocalTime (hoursToTimeZone, localDay, utcToLocalTime)
 import Data.Typeable (Proxy (..), typeRep)
 
 import Data.Map.Strict qualified as Map
@@ -28,17 +31,27 @@ import Domain.Shared.Id (Id (..), Kind (KEvidence, KTx))
 {- | その記録に関わる最も遅い日。同じ記録に触れた後の Tx も数える。
 履歴に見つからなければ、今日まで使われているものとして評価する。
 -}
-lastUsedOn :: TimeZone -> Day -> TxHistory -> Id 'KTx -> DomainEvent -> Day
-lastUsedOn zone today history tx event =
-    maybe today maximum . nonEmpty $
+lastUsedOn :: Day -> TxHistory -> Id 'KTx -> DomainEvent -> Day
+lastUsedOn today history tx event =
+    fromMaybe today (lastUsedIn [(txId h, txRecordedAt h, es) | (h, es) <- history] tx event)
+
+
+-- | 宣言時も受信時も、並行する記録の再評価と同じ日付境界で照合する。
+lastUsedIn :: [(Id 'KTx, UTCTime, [DomainEvent])] -> Id 'KTx -> DomainEvent -> Maybe Day
+lastUsedIn history tx event =
+    fmap maximum . nonEmpty $
         [ day
-        | (header, events) <- history
+        | (i, at, events) <- history
         , other <- events
-        , (txId header == tx && other == event) || not (Set.disjoint touched (touchedRecords other))
-        , day <- localDay (utcToLocalTime zone (txRecordedAt header)) : foldMap pure (latestDay other)
+        , (i == tx && other == event) || not (Set.disjoint touched (touchedRecords other))
+        , day <- usageDays at other
         ]
     where
         touched = touchedRecords event
+
+
+usageDays :: UTCTime -> DomainEvent -> [Day]
+usageDays at event = localDay (utcToLocalTime (hoursToTimeZone 14) at) : foldMap pure (latestDay event)
 
 
 {- | 宣言（@declaration@）と並行する Tx のうち、同じ記録に触れたものの最も遅い日。宣言の祖先と子孫は数えない。
@@ -55,9 +68,7 @@ latestConcurrentDay history declaration event =
         , txId header `Set.notMember` excluded
         , other <- events
         , not (Set.disjoint touched (touchedRecords other))
-        , day <-
-            localDay (utcToLocalTime (hoursToTimeZone 14) (txRecordedAt header))
-                : foldMap pure (latestDay other)
+        , day <- usageDays (txRecordedAt header) other
         ]
     where
         touched = touchedRecords event
