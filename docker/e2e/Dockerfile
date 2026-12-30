@@ -31,6 +31,7 @@ COPY packages/steady packages/steady
 COPY packages/eyrie packages/eyrie
 RUN --mount=type=cache,target=/root/.cache/cabal \
     --mount=type=cache,target=/root/.local/state/cabal \
+    cabal user-config init && sed -i "s|http://hackage.haskell.org/|https://hackage.haskell.org/|" /root/.config/cabal/config && \
     cabal update && cabal build --only-dependencies lib:owl
 COPY app app
 COPY cbits cbits

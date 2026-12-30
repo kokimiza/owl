@@ -66,7 +66,10 @@ answering
     -> (ByteString -> IO ())
     -> IO (Either Trouble [Notice])
 answering desk (OpenLineage r _) peer hello send = runExceptT do
-    me <- registered r (deskPeer desk)
+    -- 参加直後は自分の登録が届くまで応答を待つ。接続は登録の受信に必要。
+    me <- case registrationOf r (deskPeer desk) of
+        NotYetRegistered -> throwError (NotShared NotOneOfUs)
+        _ -> registered r (deskPeer desk)
     them <- case registrationOf r peer of
         RegisteredNow principal -> pure principal
         NotYetRegistered -> throwError (NotShared NotOneOfUs)
