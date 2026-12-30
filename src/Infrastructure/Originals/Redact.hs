@@ -11,9 +11,8 @@ import Control.Monad.Except (runExceptT, throwError)
 import Control.Monad.IO.Class (liftIO)
 import Data.List.NonEmpty (NonEmpty, nonEmpty)
 import Data.Time.Clock (getCurrentTime)
-import System.Directory (removeFile)
-
 import Eyrie (Store, localStore)
+import System.Directory (removeFile)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
