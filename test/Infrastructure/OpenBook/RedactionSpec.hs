@@ -15,6 +15,7 @@ import Test.Hspec
 
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
+import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
@@ -149,6 +150,14 @@ strip f root stored tx slots = do
 spec :: Spec
 spec = describe "Infrastructure.OpenBook.Redaction" $ do
     describe "9.15.3 DEC-031 この端末の値の抹消" $ do
+        it "reads redactable values from the Eyrie chronicle" $ withBook \f -> do
+            (tx, memos) <- memosOf (fixtureBook f)
+            let
+                values = recordedValues (fixtureBook f) tx
+            map recordedText values `shouldBe` [Just "消耗品の購入", Just secret, Just secret]
+            map recordedField values `shouldBe` ["description", "jlMemo", "jlMemo"]
+            map recordedNumber values `shouldBe` [0, 1, 2]
+            map recordedNumber (NE.toList memos) `shouldBe` [1, 2]
         it "changes nothing without the confirmation" $ withBook \f -> do
             (_, memos) <- memosOf (fixtureBook f)
             before' <- reload f

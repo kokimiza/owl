@@ -19,6 +19,7 @@ where
 import Data.List (union)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Text (Text)
+import Eyrie (ValueRef (..))
 
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
@@ -26,11 +27,14 @@ import Data.Set qualified as Set
 
 import Application.Command.Evidence.RedactValues (redactValues)
 import Application.Port.Evidence.RedactValues (RedactValuesRequest (..), SelectedValue (..))
+import Domain.Book (TxHeader (..))
 import Domain.Book.Erasure (ErasureHold (..))
 import Domain.Event (DomainEvent)
 import Domain.Shared.Id (Id, Kind (KTx))
 import Infrastructure.Codec (Stored (..), TxBody (..))
 import Infrastructure.Codec.Redactable (Slot (..), slotsOf)
+import Infrastructure.Lineage.Application (txOf)
+import Infrastructure.Lineage.Chronicle (Chronicle (..))
 import Infrastructure.OpenBook.Session
 import Infrastructure.Store.Tx
     ( PendingRedaction (..)
@@ -56,7 +60,26 @@ data RecordedValue = RecordedValue {
 
 -- | Tx の値の一覧（番号の順）。
 recordedValues :: OpenBook -> Id 'KTx -> [RecordedValue]
-recordedValues b t = maybe [] (valuesIn t) (Map.lookup t (storedTxs (openedStored b)))
+recordedValues b t = case openedChronicle b of
+    Nothing -> maybe [] (valuesIn t) (Map.lookup t (storedTxs (openedStored b)))
+    Just chronicle -> case [i | i <- Set.toList (readUpTo chronicle), txOf i == t] of
+        [commit] ->
+            [ RecordedValue
+                t
+                (slotNumber slot)
+                (slotField slot)
+                (slotEvent slot)
+                ( if ValueRef commit (slotNumber slot) `Set.member` readWithout chronicle
+                    then Nothing
+                    else Just (slotText slot)
+                )
+                event
+            | (header, events) <- transcript chronicle
+            , txId header == t
+            , slot <- slotsOf (map toStored events)
+            , event <- take 1 (drop (slotEvent slot) events)
+            ]
+        _ -> []
 
 
 valuesIn :: Id 'KTx -> StoredTx -> [RecordedValue]
@@ -84,8 +107,8 @@ ponytail: 同じ文字列だけを探す。文の中に含まれる名前など�
 sameTexts :: OpenBook -> NonEmpty RecordedValue -> [RecordedValue]
 sameTexts b selected =
     [ v
-    | (t, stored) <- Map.toList (storedTxs (openedStored b))
-    , v <- valuesIn t stored
+    | t <- transactionsOf b
+    , v <- recordedValues b t
     , Just text <- [recordedText v]
     , text `Set.member` texts
     , (recordedIn v, recordedNumber v) `Set.notMember` chosen
@@ -93,6 +116,12 @@ sameTexts b selected =
     where
         texts = Set.fromList [text | Just text <- map recordedText (NE.toList selected)]
         chosen = Set.fromList [(recordedIn v, recordedNumber v) | v <- NE.toList selected]
+
+
+transactionsOf :: OpenBook -> [Id 'KTx]
+transactionsOf b = case openedChronicle b of
+    Just chronicle -> Set.toList (Set.fromList [txId header | (header, _) <- transcript chronicle])
+    Nothing -> Map.keys (storedTxs (openedStored b))
 
 
 data ValueRedaction
