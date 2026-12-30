@@ -96,6 +96,7 @@ module Eyrie
     , RecordKey
     , recordKey
     , nameOfKey
+    , Name
     , RecordName
     , recordName
     , recordNameBytes

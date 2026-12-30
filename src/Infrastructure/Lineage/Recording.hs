@@ -54,7 +54,6 @@ import Eyrie hiding (Judged, Refusal, Signed (..), Standpoint (..), Trouble)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Eyrie qualified
-import Eyrie.Name qualified as EyrieName
 
 import Domain.Actor.Registry (ActorId, CredentialId, InvitationId, OrganizationId)
 import Domain.Authority.Key
@@ -158,7 +157,7 @@ recordAttachments at (OpenLineage _ _) =
 
 
 -- | 付帯物名も含めて読む。相手が同じ抹消証明を持つか確かめるために使う。
-recordAttachmentsNamed :: Store -> OpenLineage -> IO (Either Trouble (Map EyrieName.Name Attachment))
+recordAttachmentsNamed :: Store -> OpenLineage -> IO (Either Trouble (Map Eyrie.Name Attachment))
 recordAttachmentsNamed at (OpenLineage _ _) =
     first NotAttached . fmap attachedOnes <$> attachedTo at
 
