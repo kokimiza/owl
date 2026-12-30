@@ -254,14 +254,14 @@ defineWithout bounded muted' choice s =
         cutFrom p xs = Set.unions [c | x <- Set.toList xs, Just c <- [Map.lookup (p, x) narrowed]]
         enrolsSomeone i = or [True | (i', _, _) <- enrolments, i' == i]
         -- 互いに取り上げ合うコミットは、どちらも境界の内側に置く（MB7）
-        mutualTaking i = case signedBy (line i) of
+        mutualTaking i cause = case signedBy (line i) of
             Nothing -> False
             Just signed ->
                 takingOnly i
                     && Set.notMember (author signed) muted'
                     && or
                         [ source (author other) `elem` targetsOf i
-                        | v <- Set.toList everything
+                        | v <- [cause]
                         , v /= i
                         , takingOnly v
                         , Just other <- [signedBy (line v)]
@@ -298,16 +298,18 @@ defineWithout bounded muted' choice s =
             Revoke _ -> True
             Withdraw _ _ -> True
             _ -> False
+        -- 互いに取り上げた相手だけを例外にする。第三者による失効は残る。
+        excused i cuts = all (\cause -> mutualTaking i cause && all within (parents i)) (outside i cuts)
         within i =
-            not bounded || (mutualTaking i && all within (parents i)) || case signedBy (line i) of
+            not bounded || case signedBy (line i) of
                 Nothing -> all within (parents i)
                 Just signed ->
                     and
-                        [ all (Set.null . outside i) (Map.lookup p banned) || vouched (author signed) Nothing i
+                        [ all (excused i) (Map.lookup p banned) || vouched (author signed) Nothing i
                         | p <- Map.keys (relied signed)
                         ]
                         && and
-                            [ Set.null (outside i cut) || vouched (author signed) (Just p) i
+                            [ excused i cut || vouched (author signed) (Just p) i
                             | (p, xs) <- Map.toList (relied signed)
                             , let
                                 cut = cutFrom p xs
