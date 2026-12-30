@@ -145,6 +145,17 @@ comparison =
             it "並行して互いに失効させたら、どちらも受け入れる" $
                 judge (base <> [Deed 3 [2] 1 Nameless (RevokeDevice 0), Deed 4 [2] 0 Nameless (RevokeDevice 1)]) 3 4
                     `shouldBe` (True, True, True)
+            it "相互の取り上げと並行した復旧鍵による失効は効く" $
+                judge
+                    ( base
+                        <> [ Deed 3 [2] 1 Nameless (ChangeRole 0 Device.Bookkeeper)
+                           , Deed 4 [2] 0 Nameless (RevokeDevice 1)
+                           , Deed 5 [3] 1 Nameless (Recover 1 Nothing)
+                           ]
+                    )
+                    4
+                    5
+                    `shouldBe` (False, False, True)
             it "失効を知った後で失効し返しても、互いとはみなさない" $
                 judge (base <> [Deed 4 [2] 0 Nameless (RevokeDevice 1), Deed 3 [4] 1 Nameless (RevokeDevice 0)]) 3 4
                     `shouldBe` (False, False, True)
