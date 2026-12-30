@@ -42,10 +42,10 @@ def device(n):
     return Peer(f"peer-{n}", address, container)
 
 
-def pair_all(first, others):
+def pair_all(first, others, recovery):
     for peer in others:
         copy_book(first, peer)
-        pair(first, peer)
+        recovery = pair(first, peer, recovery)
         first.shell("rm -rf /root/backups")
 
 
@@ -135,9 +135,9 @@ def main():
     try:
         subprocess.run([*COMPOSE, "up", "-d", "--wait"], check=True)
         peers = [device(n) for n in range(1, COUNT + 1)]
-        create_book(peers[0])
+        recovery = create_book(peers[0])
         for name, step in [
-            ("9 台のペアリング", lambda: pair_all(peers[0], peers[1:])),
+            ("9 台のペアリング", lambda: pair_all(peers[0], peers[1:], recovery)),
             ("mDNS での発見と 10 台の全結合", lambda: full_mesh(peers)),
             ("10 台同時の記録と同期", lambda: record_everywhere(peers)),
             ("担当の告知の伝播と、重複しない走査", lambda: share_the_scan(peers)),

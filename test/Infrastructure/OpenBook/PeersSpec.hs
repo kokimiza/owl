@@ -282,6 +282,7 @@ pairing = describe "FR-MEM-001 AC-084 ペアリング（9.10.3）" $ sequential 
                             listen
                             "127.0.0.1:47433"
                             Bookkeeper
+                            Nothing
                             (putMVar codeVar . Right)
                             (const (pure False))
                     _ <- tryPutMVar codeVar (Left (either show (const "no code") result))
@@ -322,6 +323,7 @@ pairsWith copyBook =
                         listen
                         "127.0.0.1:47431"
                         Bookkeeper
+                        Nothing
                         (putMVar codeVar . Right)
                         (const (pure True))
                 -- 招待コードを出す前に失敗したら、その理由で待ちを解く

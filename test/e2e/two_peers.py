@@ -213,10 +213,12 @@ def copy_book(a, b):
     b.owl("restore", f"/root/backups/{made[0]}", BOOK)
 
 
-def pair(a, b):
+def pair(a, b, recovery):
     """A が招待し、B が参加する。両側に示される指紋が同じで、A が承認したときだけ登録される（AC-084）。"""
     invite = a.terminal("peer", "invite", "--listen", LISTEN, "--address", a.endpoint,
                         "--role", "bookkeeper", "--book", BOOK)
+    invite.expect(r"Enter the recovery code:")
+    invite.send(recovery)
     code = invite.expect(r"Invite code \(valid for 15 minutes, single use\): (\S+)").group(1)
     joining = subprocess.Popen(
         ["docker", "exec", b.container, "owl", "peer", "join", code, "--book", BOOK],
@@ -224,6 +226,7 @@ def pair(a, b):
     )
     shown_on_a = invite.expect(r"fingerprint (\S+) wants to join").group(1)
     invite.send("y")
+    replacement = confirm_code(invite)
     status, invite_out = invite.finish()
     join_out, _ = joining.communicate(timeout=120)
     if status != 0 or "Registered device" not in invite_out:
@@ -233,6 +236,7 @@ def pair(a, b):
     shown_on_b = re.search(r"This device's fingerprint: ([^.\s]+)", join_out)
     if not shown_on_b or shown_on_b.group(1) != shown_on_a:
         raise Failed(f"両側の指紋が一致しない：A {shown_on_a}、B {shown_on_b and shown_on_b.group(1)}")
+    return replacement
 
 
 def start_sync(peer):
@@ -344,7 +348,6 @@ def main():
     subprocess.run([*COMPOSE, "down", "--volumes"], check=False, capture_output=True)
     subprocess.run([*COMPOSE, "up", "-d", "--wait"], check=True)
     steps = [
-        ("ペアリング", lambda: pair(a, b)),
         ("mDNS での発見と双方向の同期", lambda: discover_and_sync(a, b)),
         ("1 MiB の原本の取得", lambda: fetch_original(a, b)),
         ("切断と再接続", lambda: partition_and_heal(a, b)),
@@ -352,6 +355,8 @@ def main():
     try:
         recovery = create_book(a)
         copy_book(a, b)
+        recovery = pair(a, b, recovery)
+        print("ok  ペアリング")
         steps.append(("失効", lambda: revoke(a, b, recovery)))
         for name, step in steps:
             started = time.monotonic()

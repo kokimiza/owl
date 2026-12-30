@@ -24,6 +24,7 @@ import Interface.Catalog.Cli.Peer
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Token (defaultPeerListen, isApproval)
 import Interface.Cli (PeerAction (..), SecretText (..), Subject)
+import Interface.Controller.Book.Recovery (confirmRecoveryCode)
 import Interface.Controller.Subject (openBookAs)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Notice (Notice (..), Tone (..))
@@ -41,30 +42,44 @@ runPeers lang subject exe keys peer book = \case
         case parsePeerAddress listenText of
             Nothing -> pure (Outcome (Notice Failed [badAddressText lang listenText]) 2)
             Just listenAddress -> withSession \session ->
-                inviteAndWait
-                    exe
-                    session
-                    listenAddress
-                    addressText
-                    role
-                    ( \code -> do
-                        TIO.hPutStrLn stdout (inviteCodeText lang code)
-                        maybe (pure ()) (TIO.hPutStrLn stdout) (renderQrCode code)
-                        TIO.hPutStrLn stdout (inviteWaitingText lang)
-                        hFlush stdout
-                    )
-                    ( \fingerprint -> do
-                        TIO.hPutStr stderr (inviteApproveText lang fingerprint)
-                        hFlush stderr
-                        -- 入力が終わっていれば（端末が閉じた・パイプの終わり）承認しない
-                        ended <- hIsEOF stdin
-                        if ended
-                            then pure False
-                            else isApproval <$> TIO.getLine
-                    )
-                    >>= either
-                        (pure . presentPeerError lang)
-                        (pure . presentInviteJoined lang . snd)
+                do
+                    entered <- case openedLineage session of
+                        Nothing -> pure (Right Nothing)
+                        Just _ -> fmap Just <$> readRecovery lang
+                    case entered of
+                        Left outcome -> pure outcome
+                        Right recovery ->
+                            inviteAndWait
+                                exe
+                                session
+                                listenAddress
+                                addressText
+                                role
+                                recovery
+                                ( \code -> do
+                                    TIO.hPutStrLn stdout (inviteCodeText lang code)
+                                    maybe (pure ()) (TIO.hPutStrLn stdout) (renderQrCode code)
+                                    TIO.hPutStrLn stdout (inviteWaitingText lang)
+                                    hFlush stdout
+                                )
+                                ( \fingerprint -> do
+                                    TIO.hPutStr stderr (inviteApproveText lang fingerprint)
+                                    hFlush stderr
+                                    -- 入力が終わっていれば（端末が閉じた・パイプの終わり）承認しない
+                                    ended <- hIsEOF stdin
+                                    if ended
+                                        then pure False
+                                        else isApproval <$> TIO.getLine
+                                )
+                                >>= either
+                                    (pure . presentPeerError lang)
+                                    ( \(_, joined, replacement) -> do
+                                        confirmed <- maybe (pure True) (confirmRecoveryCode lang) replacement
+                                        pure
+                                            if confirmed
+                                                then presentInviteJoined lang joined
+                                                else presentPeerError lang (PeerFailure (NotSaved (StoreFailed RecoveryCodeNotConfirmed)))
+                                    )
     JoinPeerAction (SecretText code) -> case decodeInviteCode code of
         Nothing -> pure (Outcome (Notice Failed [badInviteCodeText lang]) 2)
         Just invite ->
