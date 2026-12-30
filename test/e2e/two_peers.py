@@ -113,17 +113,14 @@ class Terminal:
                 return found
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                raise Failed(f"{pattern!r} が {timeout} 秒以内に現れない。ここまでの出力：\n{self.safe_output()}")
+                raise Failed(f"{pattern!r} が {timeout} 秒以内に現れない")
             try:
                 chunk = self.chunks.get(timeout=remaining)
             except queue.Empty:
                 continue
             if chunk is None:
-                raise Failed(f"{pattern!r} の前に終わった。ここまでの出力：\n{self.safe_output()}")
+                raise Failed(f"{pattern!r} の前に終わった")
             self.seen += chunk
-
-    def safe_output(self):
-        return re.sub(r"(?m)^(?:[a-z]+ ){23}[a-z]+\s*$", "[hidden]", self.seen)
 
     def send(self, text):
         self.process.stdin.write((text + "\n").encode("utf-8"))
@@ -140,7 +137,7 @@ class Terminal:
             self.process.stdin.close()
         except OSError:
             pass
-        return code, self.safe_output()
+        return code, self.seen
 
 
 def eventually(what, check, timeout=SYNC_WAIT):
@@ -186,7 +183,7 @@ def create_book(a):
     recovery = confirm_code(t)
     code, out = t.finish()
     if code != 0 or "Created the book." not in out:
-        raise Failed(f"A の帳簿を作れない（終了コード {code}）\n{out}")
+        raise Failed(f"A の帳簿を作れない（終了コード {code}）")
     users = a.owl("actor", "list", "--book", BOOK)
     if "Alice" not in users:
         raise Failed(f"最初の利用者が登録されていない\n{users}")
@@ -230,7 +227,7 @@ def pair(a, b, recovery):
     status, invite_out = invite.finish()
     join_out, _ = joining.communicate(timeout=120)
     if status != 0 or "Registered device" not in invite_out:
-        raise Failed(f"A が B を登録できない（終了コード {status}）\n{invite_out}\n--- B ---\n{join_out}")
+        raise Failed(f"A が B を登録できない（終了コード {status}）")
     if joining.returncode != 0 or "Joined the organization" not in join_out:
         raise Failed(f"B が参加できない（終了コード {joining.returncode}）\n{join_out}")
     shown_on_b = re.search(r"This device's fingerprint: ([^.\s]+)", join_out)
@@ -325,7 +322,7 @@ def revoke(a, b, recovery):
     t.send(recovery)
     code, out = t.finish()
     if code != 0:
-        raise Failed(f"A が B を失効させられない（終了コード {code}）\n{out}")
+        raise Failed(f"A が B を失効させられない（終了コード {code}）")
     add_contract(b, "after-revocation", ok=False)
     # 失効が B に届いて B が書けなくなるか、書けても A が受け入れないかのどちらか。A の正本に入らないことを確かめる
     time.sleep(20)
