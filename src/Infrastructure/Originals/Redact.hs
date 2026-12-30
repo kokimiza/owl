@@ -13,6 +13,7 @@ import Data.List.NonEmpty (NonEmpty, nonEmpty)
 import Data.Time.Clock (getCurrentTime)
 import System.Directory (removeFile)
 
+import Eyrie (localStore)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
@@ -48,7 +49,7 @@ import Infrastructure.Lineage.OriginalErasure
     )
 import Infrastructure.OpenBook.Redaction (pendingRedactions)
 import Infrastructure.OpenBook.Session
-import Infrastructure.OpenBook.Session.Lineage (deskFor)
+import Infrastructure.OpenBook.Session.Lineage (deskFor, recordFolder)
 import Infrastructure.Originals.Operation
 import Infrastructure.Originals.Provider
 import Infrastructure.Originals.Read
@@ -59,6 +60,10 @@ import Infrastructure.Store.Tx (PendingRedaction (WaitingOriginal))
 
 import Domain.Evidence qualified as E
 import Domain.Storage qualified as S
+
+
+lineageStore :: OpenBook -> Eyrie.Store
+lineageStore b = localStore (recordFolder (openedRoot b))
 
 
 -- | 原本の例外的な削除の結果。所在ごとに、消せたか、消せなかった理由を持つ。
@@ -167,7 +172,7 @@ ensureSeal b evidence =
                                     now
                             seal = OriginalErasureSeal body attestation
                             desk = deskFor (openedKeys b) (openedPeer b) book
-                        appendSeal desk lineage chronicle seal >>= \case
+                        appendSeal (lineageStore b) desk lineage chronicle seal >>= \case
                             Left failure -> pure (Left (ErasureSealProblem failure))
                             Right updatedLineage ->
                                 refreshErasureState b updatedLineage chronicle desk >>= \case
@@ -207,7 +212,7 @@ refreshErasureState
     -> Desk
     -> IO (Either OriginalError OpenBook)
 refreshErasureState b lineage chronicle desk =
-    loadOriginalErasure desk lineage chronicle >>= \case
+    loadOriginalErasure (lineageStore b) desk lineage chronicle >>= \case
         Left failure -> pure (Left (ErasureSealProblem failure))
         Right erasures ->
             checkErasureCheckpoint desk chronicle erasures >>= \case
@@ -268,7 +273,7 @@ eraseAndAttest disk local evidence body (b, results) locationId =
                                         now
                                 completed = OriginalLocationErased (sealId body) locationId attestation
                                 desk = deskFor (openedKeys b) (openedPeer b) book
-                            appendLocationErased desk lineage chronicle body completed >>= \case
+                            appendLocationErased (lineageStore b) desk lineage chronicle body completed >>= \case
                                 Left _ -> pure (Right (b, results <> [(location, Left ProviderFailure)]))
                                 Right updatedLineage ->
                                     refreshErasureState b updatedLineage chronicle desk >>= \case
