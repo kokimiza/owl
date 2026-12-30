@@ -91,14 +91,15 @@ lineageIn keys peer root storedPresent = do
         opened book org = do
             let
                 desk = deskFor keys peer book
-            lineage <- openLineage org desk (localStore (recordFolder root))
+                store = localStore (recordFolder root)
+            lineage <- openLineage org desk store
             case lineage of
                 Left trouble -> pure (Left (storeErrorOf root trouble))
                 Right held ->
                     readBook desk held >>= \case
                         Left trouble -> pure (Left (storeErrorOf root trouble))
                         Right chronicle ->
-                            loadOriginalErasure desk held chronicle >>= \case
+                            loadOriginalErasure store desk held chronicle >>= \case
                                 Right erasures ->
                                     checkErasureCheckpoint desk chronicle erasures >>= \case
                                         Right verified ->
