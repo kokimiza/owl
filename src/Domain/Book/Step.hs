@@ -98,7 +98,10 @@ data Judged c = Judged {
     , judgedTransactions :: Map (Id 'KTx) c
     -- ^ 当て終えた記録の、帳簿の中での識別子と名前。記録を指すラベルの付け先を、これで引く
     , judgedOrder :: Map (Int, c) [DomainEvent]
-    , judgedBasis :: BookState
+    , judgedBasis :: !BookState
+    {- ^ 最初の記録の直前の帳簿を保つ。引き継ぎの条件式が未評価だと、前の Judged への
+    参照が鎖になって過去の状態を保持し続けるため、ここで基準を確定する。
+    -}
     , judgedEventHistory :: Map (Id 'KTx) [DomainEvent]
     , judgedValueSlots :: Map (Id 'KTx) [(Int, Int, Text)]
     , judgedRecordedAt :: Map (Id 'KTx) UTCTime
