@@ -229,7 +229,10 @@ spec = do
             withTempDir \book -> do
                 handler <- bookSyncHandler testKeys book peerA (declaredUser "owner")
                 let
-                    aliceConfig = (config exe peerA any0 [] (testAuth peerA)) {engineSync = handler}
+                    -- 作成前からつなぐ Bob は帳簿の構成員ではない。同期要求による
+                    -- 切断と競合させず、実際の帳簿の更新の告知だけを試す。
+                    announcements = noSync {syncAnnouncement = syncAnnouncement handler}
+                    aliceConfig = (config exe peerA any0 [] (testAuth peerA)) {engineSync = announcements}
                 withWatched aliceConfig \alice aliceSeen ->
                     bracket
                         (forkIO (watchBook 50000 book aliceConfig alice))
