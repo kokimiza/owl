@@ -18,7 +18,7 @@ import Data.Maybe (fromMaybe)
 import Data.Time.Calendar (addDays, fromGregorian)
 import Eyrie (localStore)
 import GHC.Clock (getMonotonicTime)
-import GHC.Stats (getRTSStats, getRTSStatsEnabled, max_mem_in_use_bytes)
+import GHC.Stats (getRTSStats, getRTSStatsEnabled, max_live_bytes, max_mem_in_use_bytes)
 import System.Environment (getArgs)
 import System.Exit (ExitCode (..))
 import System.FilePath (takeDirectory)
@@ -69,8 +69,10 @@ measureIn :: Int -> IO ()
 measureIn count = making \made -> do
     (generated, (state, held)) <- timed (generating made count)
     printf "generated %d purchases in %.1f s\n" count generated
+    memorySoFar "generation"
     (reported, (state', held')) <- timed (foldM (report made) (state, held) (zip [900001 ..] kinds))
     printf "finalized 3 reports in %.1f s\n" reported
+    memorySoFar "reports"
     (_, samples) <-
         foldM
             ( \(current, times) n -> do
@@ -83,18 +85,29 @@ measureIn count = making \made -> do
     case samples of
         (_, entry) : _ -> measureCommands made entry
         [] -> fail "no sample entry"
+    memorySoFar "commands"
     opens <- traverse (const (openOnce made)) [1 .. 5 :: Int]
     printf
         "open: median %.2f s, read: median %.2f s\n"
         (median (map fst opens))
         (median (map snd opens))
     performMajorGC
+    memorySoFar "reopens"
+    where
+        kinds = [TrialBalance, BalanceSheet, IncomeStatement]
+
+
+-- | 生成を含む累積最大値。処理単独の使用量と混同しないよう、増えた段階を示す。
+memorySoFar :: String -> IO ()
+memorySoFar stage = do
     enabled <- getRTSStatsEnabled
     when enabled do
         stats <- getRTSStats
-        printf "max memory in use: %d MiB\n" (max_mem_in_use_bytes stats `div` (1024 * 1024))
-    where
-        kinds = [TrialBalance, BalanceSheet, IncomeStatement]
+        printf
+            "cumulative peak after %s: RTS %d MiB, live at major GC %d MiB\n"
+            stage
+            (max_mem_in_use_bytes stats `div` (1024 * 1024))
+            (max_live_bytes stats `div` (1024 * 1024))
 
 
 {- | 仕入を件数分記録する。進み具合を 1 万件ごとに、判断と記録の累計と一緒に示す。
@@ -196,8 +209,16 @@ measureCommands made entry = do
                     case result of
                         ExitSuccess -> pure elapsed
                         ExitFailure n -> fail (show n)
-            times <- traverse (const run) [1 .. 3 :: Int]
-            printf "owl %s: median %.2f s\n" (name :: String) (median times)
+            first <- run
+            second <- run
+            third <- run
+            printf
+                "owl %s: median %.2f s (%.2f, %.2f, %.2f)\n"
+                (name :: String)
+                (median [first, second, third])
+                first
+                second
+                third
     saveIdentityWithOrganization root book (Just (organization made))
     measure "status" ["status"]
     measure "trace" ["trace", T.unpack entry]
