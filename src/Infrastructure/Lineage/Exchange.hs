@@ -21,6 +21,7 @@ import Eyrie hiding (Judged, Refusal, Signed (..), Standpoint (..), Trouble)
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
+import Data.Text qualified as T
 
 import Domain.Membership (PeerId)
 import Infrastructure.Lineage.Attesting
@@ -113,7 +114,10 @@ receiving desk at lineage@(OpenLineage r _) bytes = runExceptT do
             )
                 <$> withExceptT (NotShared . NotTaken) (ExceptT (importCommits now []))
     where
-        isOurs record one = isJust (addressed one) || not (Map.null (recoveryRecipients record [one]))
+        isOurs record one =
+            isJust (addressed one)
+                || not (Map.null (recoveryRecipients record [one]))
+                || T.isPrefixOf "owl/original-erasure/" (kind one)
         findingNotice = \case
             RolledBack _ -> BehindControl
             Contradicts _ _ -> WitnessContradiction

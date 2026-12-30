@@ -17,25 +17,30 @@ import System.Directory (removeFile)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
+import Eyrie qualified
 import Steady.Utf8 qualified as Utf8
 
 import Application.Command.Evidence.RedactOriginal (redactOriginal)
 import Application.Port.Evidence.RedactOriginal (RedactOriginalRequest (..))
+import Domain.Authority.Recorded (Name (DeviceName))
 import Domain.Book (TxHeader (..), bookRedactions, bookStorage)
 import Domain.Book.Erasure
     ( ErasureHold (..)
     , ErasureTarget (..)
     , declaredErasures
+    , erasureHolds
     , erasureTarget
     , erasureTx
     )
 import Domain.Book.State (bookMembership, bookOriginalErasure, withOriginalErasure)
 import Domain.Event (DomainEvent (..))
-import Domain.Membership (membershipEpoch)
+import Domain.Membership (Member (..), findAllMembers, membershipEpoch)
 import Domain.OriginalErasure
 import Domain.Redaction (RedactionEvent (..), isRedacted)
 import Domain.Shared.Id (Id (..))
 import Domain.Storage.Location (LocationId)
+import Infrastructure.Lineage.Application (txOf)
+import Infrastructure.Lineage.Attesting (principalNamed)
 import Infrastructure.Lineage.Chronicle (Chronicle (..))
 import Infrastructure.Lineage.KeyRing (Desk)
 import Infrastructure.Lineage.OriginalErasure
@@ -47,7 +52,7 @@ import Infrastructure.Lineage.OriginalErasure
     , peersWithoutSeals
     , sealBodyFor
     )
-import Infrastructure.Lineage.Recording (OpenLineage)
+import Infrastructure.Lineage.Recording (OpenLineage (..))
 import Infrastructure.OpenBook.Redaction (pendingRedactions)
 import Infrastructure.OpenBook.Session
 import Infrastructure.OpenBook.Session.Lineage (deskFor, recordFolder)
@@ -284,9 +289,38 @@ eraseAndAttest disk local evidence body (b, results) locationId =
 
 -- | 宣言した原本の実体を、まだ消せない理由。
 originalHolds :: OpenBook -> E.EvidenceId -> IO [ErasureHold]
-originalHolds b evidence = do
-    waiting <- pendingRedactions b
-    pure (concat [holds | (WaitingOriginal e, holds) <- waiting, e == evidence])
+originalHolds b evidence = case (openedLineage b, openedChronicle b, openedRepository b) of
+    (Just (OpenLineage r _), Just chronicle, Just _) -> do
+        heard <- Eyrie.heardWitnesses r
+        let
+            witnessed = case heard of
+                Left _ -> Map.empty
+                Right summaries ->
+                    Map.fromList
+                        [ (memberPeer member, Set.map txOf (Eyrie.testifiedHeads summary))
+                        | member <- findAllMembers (bookMembership (chronicled chronicle))
+                        , memberRevokedAt member == Nothing
+                        , Just principal <- [principalNamed r (DeviceName (memberPeer member))]
+                        , Just summary <- [Map.lookup principal summaries]
+                        ]
+            history = transcript chronicle
+            declarations = declaredErasures history
+        pure $
+            concat
+                [ erasureHolds
+                    (Id (openedPeer b))
+                    witnessed
+                    history
+                    (openedDiverged b)
+                    (chronicled chronicle)
+                    declaration
+                | declaration <- declarations
+                , ErasesOriginal evidence' <- [erasureTarget declaration]
+                , evidence' == evidence
+                ]
+    _ -> do
+        waiting <- pendingRedactions b
+        pure (concat [holds | (WaitingOriginal e, holds) <- waiting, e == evidence])
 
 
 -- | 一つの所在の実体を消す。既になければ成功とみなす。

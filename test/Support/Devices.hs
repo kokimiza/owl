@@ -36,6 +36,7 @@ import Infrastructure.Codec (TxBody (..))
 import Infrastructure.Crypto.KeyStore (KeyStore (..), readCredential, writeCredential)
 import Infrastructure.IdGen (generateId)
 import Infrastructure.Lineage.Exchange (answering, greeting, receiving, settling)
+import Infrastructure.Lineage.OriginalErasure (recordPeerReceipt)
 import Infrastructure.Membership (ensurePeerKeys)
 import Infrastructure.OpenBook
 import Infrastructure.OpenBook.Session.Lineage (deskFor, recordFolder)
@@ -268,6 +269,7 @@ deliverSome wanted order from to = do
     toBook <- open to
     book <- expectJust "a book" (openedRepository fromBook)
     fromLineage <- expectJust "a record" (openedLineage fromBook)
+    fromChronicle <- expectJust "a chronicle" (openedChronicle fromBook)
     toLineage <- expectJust "a record" (openedLineage toBook)
     let
         fromDesk = deskFor (deviceKeys from) (devicePeer from) book
@@ -282,6 +284,15 @@ deliverSome wanted order from to = do
             (Id (devicePeer to))
             hello
             (\parcel -> modifyIORef' parcels (<> [parcel]))
+            >>= accepted
+    _ <-
+        recordPeerReceipt
+            (localStore (recordFolder (deviceRoot from)))
+            fromDesk
+            fromLineage
+            fromChronicle
+            (Id (devicePeer to))
+            hello
             >>= accepted
     offered <- readIORef parcels
     received <-

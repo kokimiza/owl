@@ -3,7 +3,6 @@
 -}
 module Infrastructure.ErasureSpec (spec) where
 
-import Control.Monad (void)
 import Data.Either (isLeft, isRight)
 import Data.Foldable (for_, toList, traverse_)
 import Data.IORef (atomicModifyIORef', newIORef)
@@ -92,7 +91,7 @@ awaiting = \case
 synchronise :: Device -> Device -> IO ()
 synchronise from to = do
     deliver id from to
-    void (exchangeManifests from to >>= accepted)
+    deliver id to from
 
 
 -- | 相手が Seal を受け取った後の挨拶を、実際の同期ハンドラーと同じ形で記録する。
@@ -307,7 +306,6 @@ spec = describe "9.15.4 FR-RET-004 宣言した抹消の実体は、すべての
             recordDiscoveredLocation locked key storage "anywhere" (E.contentHash evidence)
                 >>= (`shouldBe` True) . isLeft
             for_ [second, third] (synchronise owner)
-            traverse_ (\d -> exchangeManifests d owner >>= accepted) [second, third]
             files `shouldReturn` before'
             received <- open owner
             redactIn received >>= \case
