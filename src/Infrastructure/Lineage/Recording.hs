@@ -57,7 +57,7 @@ import Eyrie qualified
 
 import Domain.Actor.Registry (ActorId, CredentialId, InvitationId, OrganizationId)
 import Domain.Authority.Key
-import Domain.Authority.Recorded (Name, Unmatched)
+import Domain.Authority.Recorded (Unmatched)
 import Domain.Authority.Speaker (Speaker, speakerOf)
 import Domain.Book.Step (Judged (..), Refusal (..))
 import Domain.Book.Step.Claiming (Claim (..), claimAs)
@@ -157,7 +157,7 @@ recordAttachments at (OpenLineage _ _) =
 
 
 -- | 付帯物名も含めて読む。相手が同じ抹消証明を持つか確かめるために使う。
-recordAttachmentsNamed :: Store -> OpenLineage -> IO (Either Trouble (Map Name Attachment))
+recordAttachmentsNamed :: Store -> OpenLineage -> IO (Either Trouble (Map Eyrie.Name.Name Attachment))
 recordAttachmentsNamed at (OpenLineage _ _) =
     first NotAttached . fmap attachedOnes <$> attachedTo at
 
