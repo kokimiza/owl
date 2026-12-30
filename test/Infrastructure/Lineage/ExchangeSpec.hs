@@ -26,6 +26,7 @@ import Application.Command.Env (Committed (..))
 import Application.Command.Transaction.RecordTransaction (recordTransaction)
 import Application.Port.Chart.AddSubaccount (AddSubaccountRequest (..))
 import Domain.Book.Step (Judged (..))
+import Domain.Book.Transaction (linearize)
 import Domain.Event (DomainEvent (..))
 import Domain.Membership
 import Domain.Shared.Id (Id (..))
@@ -228,6 +229,8 @@ spec = describe "Infrastructure.Lineage.Exchange" do
             -- 続きを書くときに、二つの先端を合わせる
             wrote <- says renewed (rotation 4 :| [])
             Set.size (headsOf (book wrote)) `shouldBe` 1
+            merged <- readBook (own wrote) (book wrote) >>= expectRight "統合後の履歴"
+            _ <- expectRight "統合の親と追加順" (linearize (map fst (transcript merged)))
             read' <- gives wrote b
             (==) <$> stateIn (book read') <*> stateIn (book wrote) `shouldReturn` True
 

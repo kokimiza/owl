@@ -42,6 +42,7 @@ import Domain.Book
     )
 import Domain.Book.Merge (mergeRule)
 import Domain.Book.Step (Judged (..))
+import Domain.Book.Transaction (txParents)
 import Domain.Event (DomainEvent (..))
 import Domain.Membership (MembershipEvent (..), PeerId)
 import Domain.Shared.Actor (Actor (..))
@@ -105,7 +106,36 @@ chronicleOf book range judged r = fmap finished <$> toldIn book range r
         included = Set.map refersTo (upTo range)
         finished (found, told) =
             let
-                plainRecords = [(toldHeader one, toldEvents one) | one <- reverse told]
+                plainRecords = [(ordered (toldHeader one), toldEvents one) | one <- reverse told]
+                -- eyrie は統合に親だけを記録する。照会の Tx には最初の親にない
+                -- 祖先を、親から子へ一度ずつ並べて渡す（設計書 9.3）。
+                links =
+                    Map.fromList
+                        [ (txId h, txParents (txLink h))
+                        | one <- told
+                        , let
+                            h = toldHeader one
+                        ]
+                ordered h = case txLink h of
+                    Merges parents _ ->
+                        let
+                            base = reachable [NE.head parents]
+                            added = reachable (NE.tail parents) `Set.difference` base
+                            order =
+                                [ i
+                                | one <- reverse told
+                                , let
+                                    i = txId (toldHeader one)
+                                , Set.member i added
+                                ]
+                        in
+                            h {txLink = Merges parents order}
+                    _ -> h
+                reachable = visit Set.empty
+                visit seen [] = seen
+                visit seen (i : rest)
+                    | Set.member i seen = visit seen rest
+                    | otherwise = visit (Set.insert i seen) (Map.findWithDefault [] i links <> rest)
                 commitByTx = Map.fromList [(txId (toldHeader one), toldCommit one) | one <- told]
                 declared =
                     Set.fromList
