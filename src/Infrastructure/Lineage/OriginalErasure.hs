@@ -120,7 +120,7 @@ sealBodyFor
     -> ContentHash
     -> Id 'KTx
     -> TxDigest
-    -> Set LocationId
+    -> Set.Set LocationId
     -> OriginalErasureSealBody
 sealBodyFor book sequenceNumber evidence artifact contentHash declaration declarationDigest locations =
     OriginalErasureSealBody
@@ -158,7 +158,7 @@ logicalSealValue
     -> ContentHash
     -> Id 'KTx
     -> TxDigest
-    -> Set LocationId
+    -> Set.Set LocationId
     -> Value
 logicalSealValue book sequenceNumber evidence artifact contentHash declaration declarationDigest locations =
     object
