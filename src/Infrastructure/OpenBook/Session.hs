@@ -16,6 +16,7 @@ module Infrastructure.OpenBook.Session
     , LoadReport (..)
     , RollbackSign (..)
     , openBook
+    , missingRecordKeyNames
     , reopenBook
 
       -- * 仮想帳簿（6.24.8）
@@ -106,6 +107,7 @@ import Infrastructure.Crypto.Recovery
     )
 import Infrastructure.Crypto.RecoveryCheck (RecoveryCheck (..), chooseRecoveryCheck, isConfirmedBy)
 import Infrastructure.OpenBook.Session.Check
+import Infrastructure.OpenBook.Session.Lineage (missingRecordKeyNames)
 import Infrastructure.OpenBook.Session.Sandbox
 import Infrastructure.OpenBook.Session.State
 import Infrastructure.OpenBook.Session.UseCase

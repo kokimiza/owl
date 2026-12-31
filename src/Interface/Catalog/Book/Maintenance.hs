@@ -14,6 +14,8 @@ import Haraglide.TH (defaultSettings, haraglideDispatcher, settingsBaseLocale, s
 
 import Interface.Catalog.Language (Language, localeOf)
 
+import Interface.Catalog.Failure qualified as Failure
+
 
 $( haraglideDispatcher
     defaultSettings {
@@ -46,6 +48,7 @@ data MaintenanceMessage
       SeenUnreadable
     | AttestationSkippedMessage
     | AttestationFailedMessage
+    | MissingRecordKey Text
     | EnvelopesUndeliveredMessage
     | StorageWarningMessage
     | -- | 中断で残った一時ファイル
@@ -107,6 +110,7 @@ maintenanceText lang = \case
     SeenUnreadable -> seenUnreadable loc
     AttestationSkippedMessage -> attestationSkipped loc
     AttestationFailedMessage -> attestationFailed loc
+    MissingRecordKey name -> Failure.failureText lang (Failure.RecordKeyMissing name)
     EnvelopesUndeliveredMessage -> envelopesUndelivered loc
     StorageWarningMessage -> storageWarning loc
     Leftover path -> leftover loc path

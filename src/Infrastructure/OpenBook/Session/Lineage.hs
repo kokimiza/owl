@@ -10,6 +10,7 @@ module Infrastructure.OpenBook.Session.Lineage
     , lineageIn
     , verifiedLineageIn
     , pendingInLineage
+    , missingRecordKeyNames
     , storeErrorOf
     , noticeChecks
     )
@@ -18,7 +19,7 @@ where
 import Data.ByteArray.Encoding (Base (Base16), convertToBase)
 import Data.Foldable (toList)
 import Data.List.NonEmpty (nonEmpty)
-import Data.Text.Encoding (decodeUtf8)
+import Data.Text (Text)
 import Data.Time.Clock (getCurrentTime)
 import Data.UUID.Types (UUID)
 import Eyrie (Warning (..), localStore)
@@ -28,6 +29,7 @@ import System.FilePath ((</>))
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Eyrie qualified
+import Steady.Utf8 qualified as Utf8
 
 import Domain.Authority.Recorded (Name (DeviceName))
 import Domain.Book (BookId, bookMembership, bookRedactions)
@@ -52,6 +54,7 @@ import Infrastructure.Lineage.Recording
     ( Notice (..)
     , OpenLineage (..)
     , Trouble (..)
+    , lackedKeys
     , lackedToOpen
     , noticed
     , noticesOf
@@ -254,7 +257,7 @@ storeErrorOf root = \case
         | let
             keys = lackedToOpen trouble
         , not (Set.null keys) ->
-            RecordKeysAbsent (map (decodeUtf8 . convertToBase Base16 . Eyrie.keyNameBytes) (Set.toAscList keys))
+            RecordKeysAbsent (keyNames keys)
     NotOpened _ -> Unreadable (recordFolder root) "記録を開けません"
     IncompleteRecord _ -> Unreadable (recordFolder root) "検証できない記録があります"
     NotRead _ -> Unreadable (recordFolder root) "記録を読めません"
@@ -295,3 +298,12 @@ noticeChecks = map \case
         CopiesUnwritten _ -> StorageNoticeFound CopiesUnwrittenNotice 0
         CopiesUnused _ -> StorageNoticeFound CopiesUnusedNotice 0
         Strays strays -> StorageNoticeFound StraysNotice (length strays)
+
+
+-- | 鍵が届いて再判定されたら、待ちが解けた鍵の名前も消える。
+missingRecordKeyNames :: OpenLineage -> [Text]
+missingRecordKeyNames = keyNames . lackedKeys
+
+
+keyNames :: Set.Set Eyrie.KeyName -> [Text]
+keyNames = map (Utf8.decodeUtf8 . convertToBase Base16 . Eyrie.keyNameBytes) . Set.toAscList

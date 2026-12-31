@@ -19,7 +19,7 @@ import Infrastructure.OpenBook
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Token (defaultActorName)
 import Interface.Presenter.Book.Doctor (Component (..), Finding (..), presentDoctor)
-import Interface.Presenter.Book.Maintenance (Outcome, checkWarnings, integrityWarnings)
+import Interface.Presenter.Book.Maintenance (Outcome, bookWarnings, checkWarnings)
 import Query.SyncView (SyncReport (..))
 
 
@@ -76,7 +76,7 @@ examineBookReport b
         report = openedReport b
         problems = reportProblems report
         warnings =
-            integrityWarnings report <> checkWarnings (openedChecks b)
+            bookWarnings b <> checkWarnings (openedChecks b)
 
 
 runDoctor :: Language -> KeyStore -> Environment -> FilePath -> IO Outcome

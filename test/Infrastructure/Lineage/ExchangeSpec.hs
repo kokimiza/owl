@@ -5,11 +5,13 @@
 module Infrastructure.Lineage.ExchangeSpec (spec) where
 
 import Control.Monad (foldM, when)
+import Data.ByteArray.Encoding (Base (Base16), convertToBase)
 import Data.ByteString (ByteString)
 import Data.Foldable (for_, toList, traverse_)
 import Data.IORef
 import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
 import Data.Text (Text)
+import Data.Text.Encoding (decodeUtf8)
 import Data.Time.Clock (addUTCTime)
 import Data.Word (Word64)
 import Eyrie hiding (Choice (..), Judged, Refusal, Standpoint (..), Trouble)
@@ -39,6 +41,7 @@ import Infrastructure.Lineage.KeyRing
 import Infrastructure.Lineage.Recording
 import Infrastructure.Lineage.RecoveryKey
 import Infrastructure.Membership (ensurePeerKeys)
+import Infrastructure.OpenBook.Session.Lineage (missingRecordKeyNames)
 import Support.AppFixtures
 import Support.Fixtures
 import Support.Lineage
@@ -297,10 +300,13 @@ spec = describe "Infrastructure.Lineage.Exchange" do
             waited <- gives here second
             headsOf (book waited) `shouldBe` headsOf (book second)
             lackedKeys (book waited) `shouldBe` new
+            missingRecordKeyNames (book waited)
+                `shouldBe` map (decodeUtf8 . convertToBase Base16 . keyNameBytes) (Set.toAscList new)
             again <- settles here
             late <- gives again waited
             headsOf (book late) `shouldBe` headsOf (book here)
             lackedKeys (book late) `shouldBe` Set.empty
+            missingRecordKeyNames (book late) `shouldBe` []
 
     it "FR-MEM-005 ほかの端末あての封筒が足りなければ、鍵を持つ端末が、受け取った後に作る" $
         withDevices [(laptop, Owner), (tablet, Bookkeeper)] \_ phone' devices -> do

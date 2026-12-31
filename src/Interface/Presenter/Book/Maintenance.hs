@@ -7,6 +7,7 @@ module Interface.Presenter.Book.Maintenance
     ( Outcome (..)
     , integrityWarnings
     , noticeWarnings
+    , bookWarnings
     , checkWarnings
     , storeFailure
     , presentUnlock
@@ -199,3 +200,10 @@ backupFailure lang e = Outcome (Notice Failed (lines' e)) 4
             UnlistedFile path -> UnlistedItem (T.pack path)
             LinkedFile path -> LinkedItem (T.pack path)
             ForeignIdentity -> ForeignBookIdentity
+
+
+-- | 一部しか読めない帳簿を正常と案内しない。鍵の名前は現在の記録からだけ取る。
+bookWarnings :: OpenBook -> [[MaintenanceMessage]]
+bookWarnings book =
+    integrityWarnings (openedReport book)
+        <> [[MissingRecordKey name] | name <- foldMap missingRecordKeyNames (openedLineage book)]
