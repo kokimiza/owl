@@ -30,7 +30,7 @@ where
 
 import Control.Monad (foldM)
 import Control.Monad.Trans.Class (lift)
-import Control.Monad.Trans.State.Strict (modify', runStateT)
+import Control.Monad.Trans.State.Strict (gets, modify', runStateT)
 import Data.Foldable (for_, toList)
 import Data.IntMap.Strict (IntMap)
 import Data.IntSet (IntSet)
@@ -38,6 +38,7 @@ import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
 import Data.Map.Strict (Map)
 import Data.Maybe (fromMaybe, listToMaybe)
 import Data.Set (Set)
+import GHC.Conc (par)
 
 import Data.IntMap.Strict qualified as IntMap
 import Data.IntSet qualified as IntSet
@@ -265,7 +266,7 @@ judgeFrom
 judgeFrom rules fetching (h, old) = do
     ((standing', apart'), apartReached) <-
         runStateT
-            (foldM admit (standing old, apart old) fresh)
+            (admitting (standing old, apart old) fresh)
             (IntMap.union (apartStates old) (IntMap.withoutKeys (states old) (downstream (limits old))))
     let
         (limits', moved) = extendLimits h standing' judged (limits old)
@@ -311,6 +312,63 @@ judgeFrom rules fetching (h, old) = do
         only some (Verdicts v r) = Verdicts (IntMap.restrictKeys v some) (IntMap.restrictKeys r some)
         with (Verdicts v r) (Verdicts v' r') = Verdicts (IntMap.union v v') (IntMap.union r r')
 
+        -- 支配イベントのない一本道では、先行する記録の採否で登録も権限も変わらない。
+        -- 境界を当て直す段階・統合・解決・分岐をまたいで予測しない。
+        admitting initial ns = case rule rules of
+            Rule {} -> foldM admit initial ns
+            Predictable _ check forecast -> go initial ns
+                where
+                    go pair [] = pure pair
+                    go pair@(standing', now) allNs@(n : rest) = do
+                        let
+                            one = admit pair n >>= (\next -> go next rest)
+                        case parentNumbers h n of
+                            [parent] | not (null rest) -> do
+                                prior <- gets (IntMap.lookup parent)
+                                case (prior, consecutive now standing' parent (take 16 allNs)) of
+                                    (Just before, group@(_ : _ : _)) -> do
+                                        inputs <- traverse (\(k, at, _) -> (k,at,) <$> lift (fetching (self at))) group
+                                        next <- foldM (save youngestFresh) now (checked before inputs)
+                                        let
+                                            finalStanding = foldl' (\_ (_, _, larger) -> larger) standing' group
+                                        go (finalStanding, next) (drop (length group) allNs)
+                                    _ -> one
+                            _ -> one
+
+                    consecutive now standing' parent (n : rest)
+                        | Just (Events _ signed controls) <- lineageAt h n
+                        , Map.null controls
+                        , parentNumbers h n == [parent]
+                        , Just i <- idOf h n
+                        , let
+                            larger = extendStanding (powers rules) (chosen rules) h standing' n
+                        , IntMap.notMember n (refusals larger)
+                        , all (isSoundIn h larger now) (Map.keys (reliance signed))
+                        , let
+                            at = standpointOf (sourceWith larger) now n i =
+                            (n, at, larger) : consecutive now larger n rest
+                    consecutive _ _ _ _ = []
+
+                    -- 予測は次の検証の入力にだけ使う。拒否以後の先行計算は捨て、実際の状態からやり直す。
+                    checked before inputs =
+                        let
+                            planned = plan before inputs
+                        in
+                            foldr (\(_, result) -> par result) (commitResults before inputs planned) planned
+                    plan _ [] = []
+                    plan before ((n, at, body) : rest) =
+                        (n, check at body before) : case rest of
+                            [] -> []
+                            _ -> maybe [] (\after -> plan after rest) (forecast at body before)
+                    commitResults before (_ : rest) ((n, result) : more) = case result of
+                        Right after -> (n, (Adopted, Just after)) : commitResults after rest more
+                        Left problem -> (n, (Violates problem, Just before)) : serial before rest
+                    commitResults before rest _ = serial before rest
+                    serial _ [] = []
+                    serial before ((n, at, body) : rest) = case check at body before of
+                        Left problem -> (n, (Violates problem, Just before)) : serial before rest
+                        Right after -> (n, (Adopted, Just after)) : serial after rest
+
         admit (standing', now) n = do
             let
                 larger = extendStanding (powers rules) (chosen rules) h standing' n
@@ -323,7 +381,10 @@ judgeFrom rules fetching (h, old) = do
             _ -> True
 
         settle from boundary' youngest now n = do
-            (verdict, state) <- judgeCommit from (standings from) boundary' now n
+            result <- judgeCommit from (standings from) boundary' now n
+            save youngest now (n, result)
+
+        save youngest now (n, (verdict, state)) = do
             for_ state (modify' . IntMap.insert n)
             -- 子をすべて見終えた親の状態は手放す
             for_ (parentNumbers h n) \p ->

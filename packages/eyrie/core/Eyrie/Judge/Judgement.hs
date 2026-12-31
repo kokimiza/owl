@@ -27,10 +27,19 @@ import Eyrie.Judge.Authority (Authority, Refusal)
 @step@ には、コミットを書いた者の立場も渡す。値を書き換える操作は、入れ替えるとどちらの順でも通り、後の値が残る。書き換えた
 コミットを状態に控え、それを知らずに書いたコミットを断れば、並行する書き換えは競合になる。
 -}
-data Rule permission commit state violation = Rule {
-    start :: state
-    , step :: Standpoint permission -> commit -> state -> Either violation state
-    }
+data Rule permission commit state violation
+    = Rule {
+        start :: state
+        , step :: Standpoint permission -> commit -> state -> Either violation state
+        }
+    | {- | 採用されると仮定したときの状態を先に作れる規則。予測できない記録は Nothing。
+      step が成功した場合、その状態と予測は必ず一致すること。採否は常に step で決める。
+      -}
+      Predictable {
+        start :: state
+        , step :: Standpoint permission -> commit -> state -> Either violation state
+        , predict :: Standpoint permission -> commit -> state -> Maybe state
+        }
 
 
 -- | コミットを書いた者の立場。

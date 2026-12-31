@@ -15,6 +15,7 @@ module Domain.Book.Step
     , Refusal (..)
     , step
     , stepWithRedactableSlots
+    , predictPosting
     , recordersOf
     )
 where
@@ -67,6 +68,7 @@ import Domain.Book.Settings qualified as Settings
 import Domain.Clearing qualified as Clearing
 import Domain.Closing qualified as Closing
 import Domain.Contract qualified as Contract
+import Domain.Decision qualified as Decision
 import Domain.EntityLifecycle qualified as Lifecycle
 import Domain.Evidence qualified as Evidence
 import Domain.Fact qualified as Fact
@@ -148,13 +150,52 @@ stepWithRedactableSlots slots at events judged =
     checkEntitlement at events (judgedDirectory judged)
         *> checkAttribution at events
         *> checkRecovery at events (judgedRoster judged)
-        *> (entered <$> judgeAll (map named events) judged)
+        *> (enterRecord slots at events judged <$> judgeAll (map named events) judged)
+    where
+        judgeAll [] state = Right state
+        judgeAll (event : following) state = do
+            (next, remaining) <- judge at event following state
+            judgeAll remaining next
+        named = \case
+            ClearingEvent clearing ->
+                ClearingEvent (Clearing.namingRepresentatives (bookClearing (judgedBook judged)) clearing)
+            event -> event
+
+
+{- | 一つの伝票の採用を仮定した次の状態。各イベントの上書きがすべて Writes なら、
+成功した judge と reflect は、記録された列に同じ written を順に適用する。
+同一視・競合・取消・消込など別の反映方法が必要な記録は予測しない。
+-}
+predictPosting
+    :: Ord c
+    => [(Int, Int, Text)] -> Standpoint c -> [DomainEvent] -> Judged c -> Maybe (Judged c)
+predictPosting slots at events judged = do
+    guard (posting events)
+    enterRecord slots at events judged <$> project judged events
+    where
+        posting ( FactEvent (Fact.FactRecorded _) : DecisionEvent (Decision.DecisionProposed _)
+                        : DecisionEvent (Decision.DecisionConfirmed _)
+                        : rest
+                    ) = journal rest
+        posting rest = journal rest
+        journal [JournalEvent (Journal.JournalDrafted _), JournalEvent (Journal.JournalPosted _ _)] = True
+        journal _ = False
+        project before [] = Just before
+        project before (event : rest) = case claim at rest event (judgedWriters before) of
+            Writes kept -> project (written before event kept) rest
+            _ -> Nothing
+
+
+enterRecord
+    :: Ord c
+    => [(Int, Int, Text)] -> Standpoint c -> [DomainEvent] -> Judged c -> Judged c -> Judged c
+enterRecord slots at events judged after = entered
     where
         -- 祖先の最大の深さの次に置く。同じ深さの記録は識別子順にし、受信順に依存させない。
         depth = case [n | ((n, commit), _) <- Map.toDescList (judgedOrder judged), knows at commit] of
             [] -> 0
             n : _ -> n + 1
-        entered after =
+        entered =
             after {
                 judgedRoster = enterChanges (self at) (carried (backing at)) (judgedRoster after)
                 , judgedTransactions = Map.insert (selfTx at) (self at) (judgedTransactions after)
@@ -164,14 +205,6 @@ stepWithRedactableSlots slots at events judged =
                 , judgedValueSlots = Map.insert (selfTx at) slots (judgedValueSlots after)
                 , judgedRecordedAt = Map.insert (selfTx at) (writtenAt at) (judgedRecordedAt after)
                 }
-        judgeAll [] state = Right state
-        judgeAll (event : following) state = do
-            (next, remaining) <- judge at event following state
-            judgeAll remaining next
-        named = \case
-            ClearingEvent clearing ->
-                ClearingEvent (Clearing.namingRepresentatives (bookClearing (judgedBook judged)) clearing)
-            event -> event
 
 
 redactableValue
