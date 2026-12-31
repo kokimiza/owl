@@ -54,7 +54,7 @@ import Interface.Controller.Evidence.Originals (runOriginals)
 import Interface.Controller.Export.Export (runExport)
 import Interface.Controller.History.Manage (runHistory)
 import Interface.Controller.History.RedactValues (runRedaction)
-import Interface.Controller.Peer.Keys (runRecovery, runRotation)
+import Interface.Controller.Peer.Keys (runRecovery, runRecoveryChoices, runRotation)
 import Interface.Controller.Peer.Membership (runPeers)
 import Interface.Controller.Sandbox.Manage (runSandbox)
 import Interface.Controller.Search.Explore (Explorer, runExplore)
@@ -151,6 +151,7 @@ runMaintenance exe subject keys peer invocation = do
         WhoAmIBook book -> Just <$> runWhoAmI lang keys peer book
         InitBook book options -> Just <$> initBook lang keys peer book options
         MigrateBook book dry -> Just <$> runMigration lang keys peer book dry
+        RecoveryChoices book choice -> Just <$> runRecoveryChoices lang keys peer book choice
         RecoverBook book reset -> Just <$> runRecovery lang keys peer book reset
         RotateKeysBook book -> Just <$> runRotation lang subject keys peer book
         Originals book disk action -> Just <$> runOriginals lang subject exe keys peer book disk action

@@ -23,6 +23,8 @@ module Infrastructure.OpenBook.Peers
     , rotateWithDistribution
     , openForRecovery
     , recoverOwnership
+    , recoveryUses
+    , RecoveryUse (..)
     , PasskeyReset (..)
     , Recovered (..)
     , InviteCode (..)

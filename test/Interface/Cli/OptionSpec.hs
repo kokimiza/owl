@@ -27,6 +27,11 @@ spec = describe "parseLaunch" $ do
         forms Japanese "owl tax return PERIOD" `shouldSatisfy` (\xs -> map marked xs == [False, True])
         launchErrorText English (CommandUsage Explore) `shouldSatisfy` T.isInfixOf "[Experimental]"
 
+    it "FR-EYR-132 distinguishes listing and choosing a recovery from using a code" $ do
+        parseInvocation ["peer", "recover", "--choices"] `shouldBe` Right (RecoveryChoices "." Nothing)
+        parseInvocation ["peer", "recover", "--choose", "id"]
+            `shouldBe` Right (RecoveryChoices "." (Just "id"))
+        parseInvocation ["peer", "recover", "--choose"] `shouldBe` Left (CommandUsage Recover)
     describe "UX-001 UX-012 options the command does not use" do
         it "refuses an option the command accepts elsewhere but ignores here, instead of dropping it" do
             parseInvocation ["trace", "JE-12345678", "--depth", "3"] `shouldBe` Left (UnusedOption "--depth")

@@ -412,7 +412,9 @@ commandForms = \case
         [ "owl migrate --to 2 [--dry-run] [--book DIR]"
         ]
     Recover ->
-        [ "owl peer recover [--reset-passkey ACTOR [--label LABEL]] [--book DIR]"
+        [ "owl peer recover --choices [--book DIR]"
+        , "owl peer recover --choose ID [--book DIR]"
+        , "owl peer recover [--reset-passkey ACTOR [--label LABEL]] [--book DIR]"
         ]
     RotateKeys ->
         [ "owl peer rotate-keys [--book DIR]"

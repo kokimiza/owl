@@ -41,7 +41,9 @@ import Infrastructure.Lineage.KeyRing
 import Infrastructure.Lineage.Recording
 import Infrastructure.Lineage.RecoveryKey
 import Infrastructure.Membership (ensurePeerKeys)
+import Infrastructure.OpenBook.Peers (RecoveryUse (..), recoveryUses)
 import Infrastructure.OpenBook.Session.Lineage (missingRecordKeyNames)
+import Infrastructure.Store.Identity (saveIdentityWithOrganization)
 import Support.AppFixtures
 import Support.Fixtures
 import Support.Lineage
@@ -231,6 +233,20 @@ spec = describe "Infrastructure.Lineage.Exchange" do
             reopened <- reopen left
             tips reopened `shouldBe` tips (book a)
             noticesOf reopened `shouldContain` [RecoveryDiverged]
+            withTempDir \bookRoot -> do
+                let
+                    Id peer = deskPeer (own a)
+                    uses = recoveryUses (deskStore (own a)) peer bookRoot
+                copyDirectory (place left) (bookRoot </> "record")
+                saveIdentityWithOrganization bookRoot (deskBook (own a)) (Just (organization made))
+                listed <- uses Nothing >>= expectRight "並行した復旧の一覧"
+                length listed `shouldBe` 2
+                length (filter recoverySelected listed) `shouldBe` 1
+                candidate <- lastOf "別の使用" (filter (not . recoverySelected) listed)
+                _ <- uses (Just (recoveryId candidate)) >>= expectRight "使用を選び直す"
+                confirmed <- uses Nothing >>= expectRight "選び直した後の一覧"
+                map recoveryId (filter recoverySelected confirmed) `shouldBe` [recoveryId candidate]
+
             principal <- lastOf "使用した主体" (rejected reopened)
             chosen <- lastOf "二台目の記録" (Set.toList (tips (book b)))
             changed <-

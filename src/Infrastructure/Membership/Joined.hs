@@ -65,6 +65,7 @@ data JoinedMembership = JoinedMembership {
     , joinedValidUntil :: UTCTime
     -- ^ この時刻以降は使わない（秒の単位）
     , joinedMembers :: [Member]
+    , joinedRecoveries :: [Text]
     , joinedSignature :: ByteString
     }
     deriving stock Show
@@ -81,6 +82,7 @@ joinedBody j =
         , "inviterEpoch" .= toStored (joinedInviterEpoch j)
         , "validUntil" .= (floor (utcTimeToPOSIXSeconds (joinedValidUntil j)) :: Integer)
         , "members" .= map memberValue (joinedMembers j)
+        , "recoveries" .= joinedRecoveries j
         ]
 
 
@@ -93,8 +95,9 @@ signJoinedMembership
     -> Epoch
     -> UTCTime
     -> [Member]
+    -> [Text]
     -> Maybe JoinedMembership
-signJoinedMembership seed org book inviter epoch expiry members = do
+signJoinedMembership seed org book inviter epoch expiry members choices = do
     secret <- case Ed.secretKey (BA.convert seed :: ByteString) of
         CryptoPassed key -> Just key
         CryptoFailed _ -> Nothing
@@ -107,6 +110,7 @@ signJoinedMembership seed org book inviter epoch expiry members = do
                 epoch
                 (posixSecondsToUTCTime (fromInteger (floor (utcTimeToPOSIXSeconds expiry))))
                 members
+                choices
                 BS.empty
     signature <- either (const Nothing) Just (signBody secret joinedKind (joinedBody unsigned))
     pure unsigned {joinedSignature = signature}
@@ -139,6 +143,7 @@ decodeJoinedMembership = Aeson.withObject "JoinedMembership" \o -> do
             epoch <- storedField b "inviterEpoch"
             expiry <- b .: "validUntil"
             members <- b .: "members" >>= traverse decodeMember
+            choices <- b .: "recoveries"
             pure
                 ( JoinedMembership
                     org
@@ -147,6 +152,7 @@ decodeJoinedMembership = Aeson.withObject "JoinedMembership" \o -> do
                     epoch
                     (posixSecondsToUTCTime (fromInteger expiry))
                     members
+                    choices
                     signature
                 )
         )

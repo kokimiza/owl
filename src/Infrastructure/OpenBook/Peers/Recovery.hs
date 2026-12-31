@@ -4,39 +4,58 @@ module Infrastructure.OpenBook.Peers.Recovery
     , PasskeyReset (..)
     , Recovered (..)
     , recoverOwnership
+    , recoveryUses
+    , RecoveryUse (..)
     )
 where
 
 import Control.Monad (unless)
 import Control.Monad.Except (ExceptT (..), runExceptT, throwError, withExceptT)
 import Control.Monad.IO.Class (liftIO)
+import Data.ByteArray.Encoding (Base (Base16), convertToBase)
 import Data.Foldable (toList)
+import Data.Text (Text)
+import Data.Time.Clock (UTCTime)
 import Data.UUID.Types (UUID)
 import Eyrie (Attachments (..), attachedTo, localStore)
 import System.Directory (doesDirectoryExist)
 
 import Data.ByteArray qualified as BA
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
+import Data.Text qualified as T
+import Eyrie qualified as E
 import Steady.Ed25519 qualified as Ed
+import Steady.Utf8 qualified as Utf8
 
 import Application.Command.Membership.RecoverOwner (recoverOwner)
 import Application.Port.Membership.RecoverOwner (RecoverOwnerRequest (..))
 import Domain.Actor (ActorClaim (..), ActorId, NewCredential)
 import Domain.Book (bookMembership)
+import Domain.Event (DomainEvent (MembershipEvent))
 import Domain.Membership
 import Domain.Shared.Actor (Actor (..))
 import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..))
-import Infrastructure.Lineage.KeyRing (takeAddressedTo)
-import Infrastructure.Lineage.Recording (recoveryKeyFor)
+import Infrastructure.Codec.Remark (Remark (saidAt), fromRemark)
+import Infrastructure.Lineage.Application (bookApplication)
+import Infrastructure.Lineage.KeyRing (custodyOf, recoveryChoice, takeAddressedTo)
+import Infrastructure.Lineage.Recording
+    ( chooseRecovery
+    , openedBook
+    , recoveryConflicts
+    , recoveryKeyFor
+    )
 import Infrastructure.Lineage.RecoveryKey (recoveryExchange, recoverySecret, recoveryVerifier)
-import Infrastructure.Lineage.Trouble (Trouble (..))
+import Infrastructure.Lineage.Spoken (Spoken (Stated))
+import Infrastructure.Lineage.Trouble (OpenLineage (..), Trouble (..))
 import Infrastructure.Membership
 import Infrastructure.OpenBook.Actor (runRecoveryUseCase)
 import Infrastructure.OpenBook.Peers.Common
 import Infrastructure.OpenBook.Session
 import Infrastructure.OpenBook.Session.Lineage (deskFor, recordFolder, storeErrorOf)
 import Infrastructure.Passkey.Failure (PasskeyFailure (..))
-import Infrastructure.Store.Identity (loadIdentity)
+import Infrastructure.Store.Identity (loadIdentity, loadIdentityOrganization)
 
 
 {- | 復旧コードで帳簿を開く（9.8.5）。正本は変えない。
@@ -143,3 +162,67 @@ recoverOwnership session code reset = runExceptT do
             }
     where
         noProof _ _ = pure (Left PasskeyCredentialInvalid)
+
+
+-- | 競合する使用の一覧は選択前の履歴から作る。既に選んだ端末でも両方を確かめられる。
+data RecoveryUse = RecoveryUse {
+    recoveryId :: Text
+    , recoveryTime :: UTCTime
+    , recoveryDevices :: [Text]
+    , recoveryRevoked :: [Text]
+    , recoverySelected :: Bool
+    }
+    deriving stock (Eq, Show)
+
+
+recoveryUses :: KeyStore -> UUID -> FilePath -> Maybe Text -> IO (Either PeerError [RecoveryUse])
+recoveryUses keys peer root selection = runExceptT do
+    book <- withExceptT PeerStore (ExceptT (loadIdentity root)) >>= maybe (throwError PeerNoBook) pure
+    org <-
+        withExceptT PeerStore (ExceptT (loadIdentityOrganization root))
+            >>= maybe (throwError PeerNoOrganization) pure
+    let
+        desk = deskFor keys peer book
+        at = localStore (recordFolder root)
+        name = Utf8.decodeUtf8 . convertToBase Base16 . E.commitIdBytes
+        app = bookApplication book org Map.empty
+    found <- withExceptT (PeerStore . storeErrorOf root . NotOpened) . ExceptT $
+        E.withRecord E.Whole app (custodyOf desk) at \done -> runExceptT do
+            let
+                held = openedBook done
+            case held of
+                OpenLineage r _ -> do
+                    unless (null (E.troubles r)) (throwError PeerBookMismatch)
+                    let
+                        choices = [(p, i) | (p, ids) <- Map.toList (recoveryConflicts held), i <- Set.toList ids]
+                    traverse
+                        ( \(p, i) -> do
+                            saved <- withExceptT (const PeerKeyUnavailable) (ExceptT (recoveryChoice desk p))
+                            ref <- maybe (throwError PeerBookMismatch) pure (E.locate r i)
+                            entry <-
+                                withExceptT (const PeerBookMismatch) (ExceptT (E.readEntry r ref))
+                                    >>= maybe (throwError PeerBookMismatch) pure
+                            remark <- either (const (throwError PeerBookMismatch)) pure (fromRemark (E.about entry))
+                            let
+                                events = [e | Stated (MembershipEvent e) <- E.spoken entry]
+                                device (Id raw) = T.pack (show raw)
+                            pure
+                                ( p
+                                , i
+                                , RecoveryUse
+                                    (name i)
+                                    (saidAt remark)
+                                    [device d | OwnerRecovered d _ _ _ _ <- events]
+                                    [device d | PeerRevoked d _ _ <- events]
+                                    (saved == Just (E.commitIdBytes i))
+                                )
+                        )
+                        choices
+    choices <- ExceptT (pure found)
+    case selection of
+        Nothing -> pure [use | (_, _, use) <- choices]
+        Just wanted -> case [(p, i) | (p, i, use) <- choices, recoveryId use == wanted] of
+            [(p, i)] -> do
+                _ <- withExceptT (PeerStore . storeErrorOf root) (ExceptT (chooseRecovery org desk at p i))
+                pure [use {recoverySelected = id' == i} | (subject, id', use) <- choices, subject == p]
+            _ -> throwError PeerBookMismatch

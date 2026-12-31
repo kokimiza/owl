@@ -9,7 +9,7 @@ where
 
 import Control.Concurrent (threadDelay)
 import Control.Concurrent.MVar (newEmptyMVar, takeMVar, tryPutMVar)
-import Control.Monad (unless, void)
+import Control.Monad (forM_, unless, void)
 import Control.Monad.Except (ExceptT (..), runExceptT, throwError)
 import Control.Monad.IO.Class (liftIO)
 import Data.ByteString (ByteString)
@@ -44,6 +44,7 @@ import Infrastructure.Lineage.Envelope (recordEnvelope)
 import Infrastructure.Lineage.KeyRing (takePairKeys)
 import Infrastructure.Membership
 import Infrastructure.OpenBook.Peers.Common
+import Infrastructure.OpenBook.Peers.Recovery (RecoveryUse (..), recoveryUses)
 import Infrastructure.OpenBook.Peers.Response
 import Infrastructure.OpenBook.Session
 import Infrastructure.OpenBook.Session.Lineage (deskFor, lineageIn, recordFolder)
@@ -213,6 +214,18 @@ acceptPairResponse keys peer root book@(Id repository) code claimed payload = do
             (either (const (Left PeerPairingFailed)) Right <$> writeTrustedPins staged repository peer members)
         valid <- liftIO (takePairKeys (deskFor staged peer book) (map recordEnvelope recordPayloads))
         unless (valid == Right True) refused
+        -- 招待者が署名した選択を、複製にある競合と照合してから端末に控える。
+        let
+            selected = joinedRecoveries joined
+        forM_ selected \choice -> do
+            applied <- liftIO (recoveryUses staged peer root (Just choice))
+            either (const refused) (const (pure ())) applied
+        unless (null selected) do
+            uses <- liftIO (recoveryUses staged peer root Nothing)
+            case uses of
+                Right rows
+                    | all (\id' -> any (\row -> recoverySelected row && recoveryId row == id') rows) selected -> pure ()
+                _ -> refused
         -- 参加前の複製を、受け取った記録の鍵で読める場合だけ確定する。
         opened <- liftIO (lineageIn staged peer root False)
         case opened of

@@ -36,8 +36,10 @@ import Infrastructure.Crypto.KeyStore (KeySlot (..), KeyStoreError, readKey, sta
 import Infrastructure.Ipc.Message (Exporter, exporterBytes)
 import Infrastructure.Lineage.Envelope (Addressed (..), addressed, envelopePayload)
 import Infrastructure.Lineage.KeyRing (wrapMissing)
+import Infrastructure.Lineage.Recording (noticesOf)
 import Infrastructure.Membership
 import Infrastructure.OpenBook.Peers.Common
+import Infrastructure.OpenBook.Peers.Recovery (RecoveryUse (..), recoveryUses)
 import Infrastructure.OpenBook.Session
 import Infrastructure.OpenBook.Session.Lineage (deskFor, recordFolder)
 import Query.NetworkPulse (ConnRole (..))
@@ -120,6 +122,12 @@ prepareAsMember session membership terms joined exchange inviterEpoch = do
         book@(Id repository) = termsBook terms
         org = termsOrganization terms
         members = findAllMembers membership
+    choices <- case openedLineage session of
+        Just held
+            | RecoveryDiverged `elem` noticesOf held ->
+                fmap (map recoveryId . filter recoverySelected)
+                    <$> recoveryUses (openedKeys session) (openedPeer session) (openedRoot session) Nothing
+        _ -> pure (Right [])
     recordEnvelopes <- recordEnvelopesFor session book exchange
     (staged, commitPins) <- stagedKeyStore (openedKeys session)
     pinned <- writeTrustedPins staged repository (openedPeer session) members
@@ -128,9 +136,9 @@ prepareAsMember session membership terms joined exchange inviterEpoch = do
     let
         -- 参加した端末の複製が自分の登録に追いつくまでの猶予（9.10.3）
         validUntil = addUTCTime joinedMembershipLifetime now
-        signedList = case seed of
-            Right (Just secret) ->
-                signJoinedMembership secret org book (openedPeer session) inviterEpoch validUntil members
+        signedList = case (seed, choices) of
+            (Right (Just secret), Right selected) ->
+                signJoinedMembership secret org book (openedPeer session) inviterEpoch validUntil members selected
             _ -> Nothing
     pure case (currentMember joined membership, recordEnvelopes, pinned, signedList) of
         (Just member, Right recordPayloads, Right (), Just signed)

@@ -1,4 +1,11 @@
 {
+  "noRecoveryChoices": { "text": "並行した復旧はありません。" },
+  "chosenRecovery": { "text": "選択済み" },
+  "availableRecovery": { "text": "候補" },
+  "recoveryUse": {
+    "$params": { "id": "Text", "time": "Text", "devices": "Text", "revoked": "Text", "status": "Text" },
+    "text": "{id} {time} {status} 復旧端末 {devices} 失効 {revoked}"
+  },
   "initMissingOptions": {
     "text": "帳簿名、事業者名、会計年度開始日、初回拠点の情報を指定してください。"
   },

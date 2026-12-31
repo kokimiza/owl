@@ -80,6 +80,10 @@ spec = do
                 root
                 (signedList validUntil) {joinedValidUntil = posixSecondsToUTCTime 4000000000}
             loadJoinedMembership keys root claimed beforeExpiry book >>= (`shouldSatisfy` isNothing)
+        it "rejects an unsigned change to the inviter's recovery choices" $ withTempDir \root -> do
+            keys <- pinnedInviter ownSeed
+            saveJoinedMembership root (signedList validUntil) {joinedRecoveries = ["another-recovery"]}
+            loadJoinedMembership keys root claimed beforeExpiry book >>= (`shouldSatisfy` isNothing)
         it "does not use a list signed by a key other than the pinned inviter's" $ withTempDir \root -> do
             keys <- pinnedInviter strangerSeed
             saveJoinedMembership root (signedList validUntil)
@@ -98,6 +102,7 @@ spec = do
                         (Epoch 1)
                         validUntil
                         (findAllMembers state)
+                        []
                     )
                 )
             loadJoinedMembership keys root claimed beforeExpiry book >>= (`shouldSatisfy` isNothing)
@@ -106,7 +111,8 @@ spec = do
             let
                 -- 一覧の署名は正しいが、必要な記録の鍵がない。
                 joined =
-                    assured (signJoinedMembership (BA.convert ownSeed) org book own (Epoch 1) validUntil joiningMembers)
+                    assured
+                        (signJoinedMembership (BA.convert ownSeed) org book own (Epoch 1) validUntil joiningMembers [])
             accepted <-
                 acceptPairResponse
                     recipientKeys
@@ -319,7 +325,7 @@ pinnedInviter seed = do
 signedList :: UTCTime -> JoinedMembership
 signedList expiry =
     assured
-        (signJoinedMembership (BA.convert ownSeed) org book own (Epoch 1) expiry (findAllMembers state))
+        (signJoinedMembership (BA.convert ownSeed) org book own (Epoch 1) expiry (findAllMembers state) [])
 
 
 -- | 参加する claimed がまだ有効な構成員の一覧（own は Owner、claimed は Bookkeeper）。

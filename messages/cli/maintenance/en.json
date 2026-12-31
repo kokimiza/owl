@@ -1,4 +1,11 @@
 {
+  "noRecoveryChoices": { "text": "No competing recoveries." },
+  "chosenRecovery": { "text": "Selected" },
+  "availableRecovery": { "text": "Candidate" },
+  "recoveryUse": {
+    "$params": { "id": "Text", "time": "Text", "devices": "Text", "revoked": "Text", "status": "Text" },
+    "text": "{id} {time} {status} Recovered devices {devices} Revoked {revoked}"
+  },
   "initMissingOptions": {
     "text": "Specify the book name, entity name, fiscal year start date, and the first office."
   },

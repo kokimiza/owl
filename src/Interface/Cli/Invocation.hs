@@ -52,6 +52,7 @@ data Invocation
       ReadBook FilePath Listing
     | -- | 帳簿・同じ記録で初期化する利用者のパスキー
       RecoverBook FilePath (Maybe PasskeyResetInput)
+    | RecoveryChoices FilePath (Maybe Text)
     | RotateKeysBook FilePath
     | CheckBook FilePath
     | UnlockBook FilePath

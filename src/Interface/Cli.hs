@@ -225,6 +225,11 @@ parseArguments = \case
         guard (null (positional a))
         pure (StatusBook book (Args.text "--period" a))
     "doctor" : rest -> usage Doctor (DoctorBook <$> bookOnly rest)
+    "peer" : "recover" : "--choices" : rest -> usage Recover (flip RecoveryChoices Nothing <$> bookOnly rest)
+    "peer" : "recover" : "--choose" : choice : rest -> usage Recover do
+        guard (not (null choice))
+        book <- bookOnly rest
+        pure (RecoveryChoices book (Just (T.pack choice)))
     "peer" : "recover" : rest -> usage Recover do
         (book, a) <- parsed [] [] ["--reset-passkey", "--label"] rest
         guard (null (positional a))
