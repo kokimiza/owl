@@ -9,6 +9,7 @@ import Data.Set qualified as Set
 
 import Cosigning
 import Eyrie
+import Eyrie.Application (Draft (..))
 import Eyrie.Establish (createRecord)
 import Eyrie.Format.Body
 import Eyrie.Format.Commit
@@ -20,6 +21,8 @@ import Eyrie.Testing.Scenario
 import Passbooks
 import Placing
 import Support
+
+import Eyrie.Definition qualified as Definition
 
 
 spec :: Spec
@@ -136,6 +139,15 @@ recording = do
             turnedAway got `shouldMatchList` [Untrue forged BadSignature, Untrue strange BadSignature]
             added got `shouldBe` Set.singleton honest
         pure ()
+
+    it "同じ登録に二人目の署名者を指定しても上書きしない" do
+        let
+            who = Enrolled (Principal (sampleId 1) 0)
+        once <-
+            either (fail . show) pure (Definition.cosign who (signerFor "founder") (foundingFor bookName))
+        case Definition.cosign who (signerFor "seal") once of
+            Left failure -> failure `shouldBe` Definition.DuplicateSigner who
+            Right _ -> expectationFailure "二人目を受け付けた"
 
     it "根では、連名できない" do
         ((), disk) <- onDisk emptyDisk \store -> do

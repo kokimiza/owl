@@ -38,6 +38,8 @@ import Eyrie.Digest
 import Eyrie.Format.Compact
 import Eyrie.Testing.Bank
 
+import Eyrie.Definition qualified as Definition
+
 
 data Act
     = Banking Event
@@ -124,7 +126,7 @@ custodyOf name keys =
 
 
 draftOf :: NonEmpty (Typed Plain) -> Draft
-draftOf acts = Draft acts Null Map.empty
+draftOf acts = Definition.draft acts Null
 
 
 typed :: Text -> Document r -> Typed r

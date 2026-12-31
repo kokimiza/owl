@@ -21,8 +21,11 @@ common shared
 library
     import:             shared
     hs-source-dirs:     api
-    exposed-modules:    Eyrie
+    exposed-modules:
+        Eyrie
+        Eyrie.Definition
     build-depends:
+        containers,
         eyrie:core,
         eyrie:engine,
         eyrie:store

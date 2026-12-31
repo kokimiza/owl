@@ -59,6 +59,7 @@ import Eyrie hiding (Judged, Refusal, Signed (..), Standpoint (..), Trouble)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Eyrie qualified
+import Eyrie.Definition qualified as Definition
 
 import Domain.Actor.Registry (ActorId, CredentialId, InvitationId, OrganizationId)
 import Domain.Authority.Key
@@ -413,7 +414,7 @@ recordErasure desk store lineage@(OpenLineage r _) now refs = runExceptT do
         uses = Map.singleton (whoIs device) (Set.fromList [Owl.DeviceOf (deskPeer desk), Owl.Write])
     aside <- planning (first Unspeakable (toRemark (Remark (SaidToBe "owl") now uses)))
     removal <- planning (first Unspeakable (toSpoken (Erasing refs)))
-    after <- written (append r parent device signer (Draft (removal :| []) aside Map.empty))
+    after <- written (append r parent device signer (Definition.draft (removal :| []) aside))
     liftIO (afterWriting desk store (noticed (noticesOf lineage) (openedBook after)))
 
 

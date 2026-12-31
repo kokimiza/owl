@@ -11,6 +11,7 @@ import Data.Set qualified as Set
 
 import Cosigning
 import Eyrie
+import Eyrie.Application (Draft (..))
 import Eyrie.Digest
 import Eyrie.Establish (createRecord)
 import Eyrie.Format.Body

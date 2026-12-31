@@ -57,6 +57,7 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
 import Eyrie qualified
+import Eyrie.Definition qualified as Definition
 import Steady.Utf8 qualified as Utf8
 
 import Domain.Authority
@@ -426,7 +427,7 @@ appendSandbox keys root peer book org sandbox = guarded $ withLock root peer $ r
 
 
 draftOf' :: NonEmpty SandboxEvent -> Either String Draft
-draftOf' said' = (\typed -> Draft typed Null Map.empty) <$> traverse toSandboxEvent said'
+draftOf' said' = (\typed -> Definition.draft typed Null) <$> traverse toSandboxEvent said'
 
 
 signerOf :: Desk -> ExceptT StoreError IO Signer

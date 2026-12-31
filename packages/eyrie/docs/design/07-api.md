@@ -18,7 +18,7 @@ data Application permission event state violation = Application
 
 すべて純粋な関数で、どの入力にも値を返すこと（FR-EYR-065）。`step`には、3.7節の並べ替えの性質も求める。例外を投げたら、開くときは`CallbackThrew`、書くときは`CallbackRaised`を返し、何も書かない。ただし、状態の奥に遅延した例外までは捕まえられない。状態の欄は正格にする。
 
-`decodeEvent`は、抹消できる値を参照で受け取る。中身を渡さない理由は4.5節にある。イベントを書くときは、型の名前と版を付けた文書（`Draft`）を渡す。eyrieがそれを`decodeEvent`で読み直してから採否を決めるので、書いたものと読めるものが食い違わない。連名で署名する主体と、その`Signer`は、`Draft`の`besides`と`Choice`の`agreeing`に渡す。`besides`では、同じコミットで登録する主体を`EnrolledHere`とイベントの番号で指す。パスキーのように人の操作が要るものは、同じコミットのダイジェストに、著者に続けて署名する。
+`decodeEvent`は、抹消できる値を参照で受け取る。中身を渡さない理由は4.5節にある。イベントを書くときは、型の名前と版を付けた文書（`Draft`）を渡す。eyrieがそれを`decodeEvent`で読み直してから採否を決めるので、書いたものと読めるものが食い違わない。連名で署名する主体と、その`Signer`は、追記なら`cosign`、解決なら`Choice`の`agreeing`に渡す。追記では、同じコミットで登録する主体を`EnrolledHere`とイベントの番号で指す。パスキーのように人の操作が要るものは、同じコミットのダイジェストに、著者に続けて署名する。
 
 `digests`には`standardDigests`を渡す。中身は公開しないので、利用側が弱い方式を足すことはできない。試験だけが、二つ目の方式を足す。
 
@@ -57,6 +57,18 @@ data Signer = Signer
 書くときの鍵は、利用側に尋ねない。履歴から使える鍵の名前を求め（`safeKeys`、3.5節）、`findKey`で引く。使える鍵がなければ`NoSafeKey`を、手元になければ、その名前を`KeysMissing`で返す。
 
 `RecordKey`は`Show`を持たない。失敗の値に、鍵・本文・イベントの中身を入れない（FR-EYR-097）。
+
+`Eyrie.Definition` から `draft` と `cosign` を使う。本文は空にできない。付随情報がなければ `Null` を渡す。
+
+```haskell
+import Eyrie
+import Eyrie.Definition (draft, cosign)
+
+proposed events approver signer =
+    cosign (Enrolled approver) signer (draft events Null)
+```
+
+`cosign` を重ねて同じ登録を二度指定すると `Left (DuplicateSigner …)` を返す。ここまでの構築は純粋で、署名は実際の書込み時に求める。
 
 ## 7.2 開いた記録
 

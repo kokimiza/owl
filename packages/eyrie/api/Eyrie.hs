@@ -88,7 +88,7 @@ module Eyrie
     , ValueRef (..)
     , valueRefDocument
     , readValueRef
-    , Draft (..)
+    , Draft
     , Custody (..)
     , KeyFailure (..)
     , DeviceKey
