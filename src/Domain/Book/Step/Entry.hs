@@ -30,6 +30,8 @@ redecideEntry knew event following ledger = case event of
     JournalDrafted entry -> case origin entry of
         Manual _ -> write (entered entry)
         OpeningBalance _ -> write (entered entry)
+        -- 配賦の基準値と出典を記録から検証できるまで、転記キーが正しくても採用しない。
+        FromAllocation _ _ -> Nothing
         FromRecurrence occurrence -> Just (redecideRecurrence knew entry occurrence)
         ScheduledReversalOf original -> Just (redecideScheduledReversal knew entry original)
         FromSchedule i item -> Just (redecideScheduled knew entry i item following)
