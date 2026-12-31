@@ -93,7 +93,7 @@ data Trouble
       CodeNotSealed String
     | NotAttached StoreFailure
     | NotOpened OpenFailure
-    | IncompleteRecord
+    | IncompleteRecord (Set KeyName)
     | -- | 値を読めない
       NotRead Misread
     | NotPlanned Unplanned
@@ -127,6 +127,7 @@ lackedKeys (OpenLineage r _) =
 -- | 帳簿を開けなかった理由が、鍵がないことなら、その名前。
 lackedToOpen :: Trouble -> Set KeyName
 lackedToOpen = \case
+    IncompleteRecord keys -> keys
     NotOpened (RootMissing reasons) -> keysIn reasons
     _ -> Set.empty
 

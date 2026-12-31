@@ -15,8 +15,10 @@ module Infrastructure.OpenBook.Session.Lineage
     )
 where
 
+import Data.ByteArray.Encoding (Base (Base16), convertToBase)
 import Data.Foldable (toList)
 import Data.List.NonEmpty (nonEmpty)
+import Data.Text.Encoding (decodeUtf8)
 import Data.Time.Clock (getCurrentTime)
 import Data.UUID.Types (UUID)
 import Eyrie (Warning (..), localStore)
@@ -50,6 +52,7 @@ import Infrastructure.Lineage.Recording
     ( Notice (..)
     , OpenLineage (..)
     , Trouble (..)
+    , lackedToOpen
     , noticed
     , noticesOf
     , openLineageAt
@@ -247,8 +250,13 @@ storeErrorOf root = \case
     NoDeviceKey -> KeyAbsent root
     CodeNotSealed _ -> StoreFailed InvalidKeyMaterial
     NotAttached _ -> StoreFailed (ExternalReason "記録の付帯物を読み書きできません")
+    trouble
+        | let
+            keys = lackedToOpen trouble
+        , not (Set.null keys) ->
+            RecordKeysAbsent (map (decodeUtf8 . convertToBase Base16 . Eyrie.keyNameBytes) (Set.toAscList keys))
     NotOpened _ -> Unreadable (recordFolder root) "記録を開けません"
-    IncompleteRecord -> Unreadable (recordFolder root) "検証できない記録があります"
+    IncompleteRecord _ -> Unreadable (recordFolder root) "検証できない記録があります"
     NotRead _ -> Unreadable (recordFolder root) "記録を読めません"
     NotPlanned _ -> StoreFailed (ExternalReason "記録を組み立てられません")
     NotRecorded _ -> Stale [] []

@@ -90,6 +90,7 @@ data FailureMessage
     | CheckFolder
     | KeyStoreUnavailableMessage
     | KeyStoreHint
+    | RecordKeyMissing Text
     | KeyMissing Text
     | KeyMissingHint
     | WhyLabel
@@ -139,6 +140,7 @@ failureText lang = \case
     CheckFolder -> checkFolder loc
     KeyStoreUnavailableMessage -> keyStoreUnavailableMessage loc
     KeyStoreHint -> keyStoreHint loc
+    RecordKeyMissing name -> recordKeyMissing loc name
     KeyMissing path -> keyMissing loc path
     KeyMissingHint -> keyMissingHint loc
     WhyLabel -> whyLabel loc

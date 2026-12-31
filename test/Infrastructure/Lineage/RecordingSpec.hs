@@ -5,10 +5,12 @@
 module Infrastructure.Lineage.RecordingSpec (spec) where
 
 import Control.Monad (foldM, when)
+import Data.ByteArray.Encoding (Base (Base16), convertToBase)
 import Data.Foldable (for_, toList, traverse_)
 import Data.List (isInfixOf)
 import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
 import Data.Maybe (isNothing, mapMaybe)
+import Data.Text.Encoding (decodeUtf8)
 import Eyrie hiding (Judged, Refusal, Standpoint (..), Trouble)
 import System.Directory (listDirectory, removeFile)
 import System.FilePath ((</>))
@@ -43,6 +45,8 @@ import Infrastructure.Lineage.Recording
 import Infrastructure.Lineage.RecoveryKey
 import Infrastructure.Lineage.Signing (passkeySigner)
 import Infrastructure.Membership (ensurePeerKeys)
+import Infrastructure.OpenBook.Session.Lineage (storeErrorOf)
+import Infrastructure.Store.Layout.Failure (StoreError (RecordKeysAbsent))
 import Support.AppFixtures (envOn)
 import Support.Fixtures
 import Support.Lineage
@@ -181,6 +185,10 @@ spec = describe "Infrastructure.Lineage.Recording" do
                         (mapMaybe (authorityOf (calculated r)) (toList (adoptedHeads (calculated r))))
         Set.size using `shouldBe` 1
         either lackedToOpen (const Set.empty) refused `shouldBe` using
+        let
+            expected = RecordKeysAbsent (map (decodeUtf8 . convertToBase Base16 . keyNameBytes) (Set.toAscList using))
+        either (Just . storeErrorOf (folder made)) (const Nothing) refused `shouldBe` Just expected
+        storeErrorOf (folder made) (IncompleteRecord using) `shouldBe` expected
 
     it "復旧の鍵を復旧コードで開け、封筒から記録の鍵を取り戻せる" $ making \made -> do
         there <- attachments made

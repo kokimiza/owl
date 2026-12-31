@@ -156,7 +156,8 @@ openLineageAt depth org desk at = runExceptT do
                 (pure . openedBook)
     -- 通常は読める範囲を返すが、全検査では一部だけの状態を成功としない。
     case held of
-        OpenLineage r _ -> when (depth == Whole && not (null (troubles r))) (throwError IncompleteRecord)
+        OpenLineage r _ ->
+            when (depth == Whole && not (null (troubles r))) (throwError (IncompleteRecord (lackedKeys held)))
     liftIO (delivering desk at held >>= compared desk)
 
 
