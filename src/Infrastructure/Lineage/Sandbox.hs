@@ -361,9 +361,11 @@ withRecord' keys root peer book org i act = do
     result <-
         withRecord
             Whole
-            (sandboxApplication book i org)
-            (custodyOf (deskOf keys peer book))
-            (localStore (recordOf root i))
+            ( bindRecord
+                (sandboxApplication book i org)
+                (custodyOf (deskOf keys peer book))
+                (localStore (recordOf root i))
+            )
             (act . result)
     pure
         (either (const (Left (Unreadable (folderOf root i) "the sandbox record cannot be opened"))) id result)
@@ -414,12 +416,9 @@ appendSandbox keys root peer book org sandbox = guarded $ withLock root peer $ r
     held <-
         liftIO
             ( withNewRecord
-                (sandboxApplication book i org)
-                (custodyOf desk)
-                (localStore (recordOf root i))
+                (bindRecord (sandboxApplication book i org) (custodyOf desk) (localStore (recordOf root i)))
                 recordName'
-                0
-                signer
+                (Founder 0 signer)
                 draft
                 (pure . const ())
             )

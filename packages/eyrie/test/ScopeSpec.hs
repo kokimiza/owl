@@ -92,12 +92,17 @@ illTyped act = do
 
 creating :: Store -> (forall s. Done (Record s Permission Act Balances Problem) -> IO a) -> IO a
 creating store act =
-    withNewRecord passbook custodian store bookName 0 (signerFor "founder") (foundingFor bookName) act
+    withNewRecord
+        (bindRecord passbook custodian store)
+        bookName
+        (Founder 0 (signerFor "founder"))
+        (foundingFor bookName)
+        act
         >>= either (fail . show) pure
 
 
 opened' :: Store -> (forall s. Done (Record s Permission Act Balances Problem) -> IO a) -> IO a
-opened' store act = withRecord Compared passbook custodian store act >>= either (fail . show) pure
+opened' store act = withRecord Compared (bindRecord passbook custodian store) act >>= either (fail . show) pure
 
 
 theirs :: Record s Permission Act Balances Problem -> Principal

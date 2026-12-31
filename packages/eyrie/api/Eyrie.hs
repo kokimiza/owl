@@ -108,6 +108,9 @@ module Eyrie
 
       -- * 記録を開く、書く
     , Record
+    , Binding
+    , bindRecord
+    , Founder (..)
     , withRecord
     , withNewRecord
     , Depth (..)

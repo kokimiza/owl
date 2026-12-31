@@ -5,6 +5,9 @@
 -}
 module Eyrie.Scope
     ( withRecord
+    , Binding
+    , bindRecord
+    , Founder (..)
     , withNewRecord
     , withAdoptedRecord
     )
@@ -23,31 +26,46 @@ import Eyrie.Record
 import Eyrie.Store
 
 
+-- | 開くたびに使う規則、鍵の取得方法、保存先。開いた記録は保持しない。
+data Binding permission event state violation
+    = Binding (Application permission event state violation) Custody Store
+
+
+bindRecord
+    :: Application permission event state violation
+    -> Custody
+    -> Store
+    -> Binding permission event state violation
+bindRecord = Binding
+
+
+-- | 根のイベント列で著者を登録する位置（ゼロ起点）とその署名者。
+data Founder = Founder {
+    registrationIndex :: Int
+    , foundingSigner :: Signer
+    }
+
+
 -- | 確かめる深さを選んで開く（FR-EYR-063）。端末の鍵か 'copying' がなければ、どれを選んでも 'Whole' になる。
 withRecord
     :: (Eq violation, Ord permission)
     => Depth
-    -> Application permission event state violation
-    -> Custody
-    -> Store
+    -> Binding permission event state violation
     -> (forall s. Done (Record s permission event state violation) -> IO a)
     -> IO (Either OpenFailure a)
-withRecord depth app keys at act = openRecordTo depth app keys at >>= traverse act
+withRecord depth (Binding app keys at) act = openRecordTo depth app keys at >>= traverse act
 
 
 -- | 空の場所に記録を作り、続けて使う。著者は、根の中のイベントの番号で指す。
 withNewRecord
     :: Ord permission
-    => Application permission event state violation
-    -> Custody
-    -> Store
+    => Binding permission event state violation
     -> RecordName
-    -> Int
-    -> Signer
+    -> Founder
     -> Draft
     -> (forall s. Done (Record s permission event state violation) -> IO a)
     -> IO (Either (AppendFailure permission violation) a)
-withNewRecord app keys at name self signer draft act =
+withNewRecord (Binding app keys at) name (Founder self signer) draft act =
     createRecord app keys at name self signer draft >>= traverse act
 
 

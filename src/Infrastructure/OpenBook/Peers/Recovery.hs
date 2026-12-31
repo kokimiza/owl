@@ -187,7 +187,7 @@ recoveryUses keys peer root selection = runExceptT do
         name = Utf8.decodeUtf8 . convertToBase Base16 . E.commitIdBytes
         app = bookApplication book org Map.empty
     found <- withExceptT (PeerStore . storeErrorOf root . NotOpened) . ExceptT $
-        E.withRecord E.Whole app (custodyOf desk) at \done -> runExceptT do
+        E.withRecord E.Whole (E.bindRecord app (custodyOf desk) at) \done -> runExceptT do
             let
                 held = openedBook done
             case held of

@@ -73,9 +73,10 @@ proposed events approver signer =
 ## 7.2 開いた記録
 
 ```haskell
-withRecord        :: Depth -> Application … -> Custody -> Store
+bindRecord        :: Application … -> Custody -> Store -> Binding …
+withRecord        :: Depth -> Binding …
                   -> (forall s. Done (Record s …) -> IO a) -> IO (Either OpenFailure a)
-withNewRecord     :: Application … -> Custody -> Store -> RecordName -> Int -> Signer -> Draft
+withNewRecord     :: Binding … -> RecordName -> Founder -> Draft
                   -> (forall s. Done (Record s …) -> IO a) -> IO (Either (AppendFailure …) a)
 withAdoptedRecord :: Application … -> Custody -> Store -> RecordName -> CommitId -> [ByteString]
                   -> (forall s. Done (Imported s …) -> IO a) -> IO (Either AdoptFailure a)
@@ -179,7 +180,7 @@ finishErasure :: Record … -> IO (Done (Record …))
 ## 7.4 使う側から見た例
 
 ```haskell
-withRecord Compared ledger custody store \(Done record warnings) ->
+withRecord Compared (bindRecord ledger custody store) \(Done record warnings) ->
     case Set.toList (position record) of
         [head] -> append record head now signer withdrawal >>= either explain done
         _      -> mergeHeads record now >>= …

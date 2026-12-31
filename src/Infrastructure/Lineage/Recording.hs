@@ -127,12 +127,9 @@ foundLineage org desk at founding = runExceptT do
     held <-
         withExceptT NotRecorded . ExceptT $
             withNewRecord
-                (bookApplication (deskBook desk) org Map.empty)
-                (custodyOf desk)
-                at
+                (bindRecord (bookApplication (deskBook desk) org Map.empty) (custodyOf desk) at)
                 record
-                0
-                signer
+                (Founder 0 signer)
                 draft
                 (pure . openedBook)
     liftIO (afterWriting desk at held)
@@ -165,9 +162,7 @@ openWithChoices depth org desk at choices =
     withExceptT NotOpened . ExceptT $
         withRecord
             depth
-            (bookApplication (deskBook desk) org choices)
-            (custodyOf desk)
-            at
+            (bindRecord (bookApplication (deskBook desk) org choices) (custodyOf desk) at)
             (pure . openedBook)
 
 
