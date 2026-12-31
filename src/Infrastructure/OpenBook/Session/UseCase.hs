@@ -36,6 +36,7 @@ import Application.Command.Env
 import Domain.Actor.Registry (OrganizationId)
 import Domain.Authority.Speaker (speakerOf)
 import Domain.Book (BookId, TxHeader (..), bookMembership)
+import Domain.Event (DomainEvent (ActorEvent), isBookWide)
 import Domain.Membership (membershipOrganization)
 import Domain.Sandbox (SandboxBook, SandboxError (SandboxCanonicalOnly), recordInSandbox)
 import Domain.Shared.Digest (digestHex)
@@ -175,6 +176,11 @@ saveCommitted session prepared@(Prepared _ c _)
     , Just book <- openedRepository session
     , Just org <- membershipOrganization (bookMembership (committedState c)) =
         foundAndSave session founding book org prepared
+    -- 旧形式では招待・復旧・登録の連名を検証できない。複合操作でも一部だけ保存しない。
+    | any changesAuthority (committedEvents c) = pure (Left (NotSaved LegacyActorChange))
+    where
+        changesAuthority event@ActorEvent {} = isBookWide event
+        changesAuthority _ = False
 saveCommitted session (Prepared seed c _) = do
     saved <-
         measure (openedTiming session) Saving $

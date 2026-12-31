@@ -56,6 +56,9 @@
     },
     "text": "Missing record key (E-CRY-002). Key name: {name}. Sync with another device and reopen the book."
   },
+  "LegacyActorChange": {
+    "text": "This older book format cannot verify changes to users or approval settings. Nothing was saved. Keep the original book and use a new-format book for this operation."
+  },
   "KeyMissing": {
     "$params": {
       "path": "Text"

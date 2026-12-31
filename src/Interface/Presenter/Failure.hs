@@ -159,6 +159,7 @@ presentFailure lang labels =
             AlreadyStored _ -> [say AlreadyStoredMessage]
             TooLargeToSync size limit -> [say (TooLargeRecord (megabytes size) (megabytes limit)), say SplitRecord]
             Unreadable path _ -> [say (CorruptFile (T.pack path)), say RestoreFromBackup]
+            LegacyActorChange -> [say LegacyActorChangeMessage]
             RecordKeysAbsent names -> map (say . RecordKeyMissing) names <> [say KeyMissingHint]
             KeyAbsent path -> [say (KeyMissing (T.pack path)), say KeyMissingHint]
             UnsupportedFormat path n -> [say (NewerFormat (T.pack path) n)]
