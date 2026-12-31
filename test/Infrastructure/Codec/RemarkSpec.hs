@@ -9,6 +9,7 @@ import Data.Time.Clock (UTCTime (..), picosecondsToDiffTime)
 import Data.Time.Format.ISO8601 (iso8601ParseM)
 import Eyrie hiding (Enrollee (..), Proof (..))
 import Test.Hspec
+import Test.QuickCheck (chooseInteger, forAll, withNumTests, (===))
 
 import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
@@ -83,6 +84,30 @@ referenceRemark document = do
 
 spec :: Spec
 spec = describe "Infrastructure.Codec.Remark" $ do
+    it "通常秒とピコ秒を含む時刻は ISO 8601 の復号と再符号化に一致する" $
+        withNumTests 1000 $
+            forAll (chooseInteger (0, 9999)) \year ->
+                forAll (chooseInteger (0, 86399)) \second ->
+                    forAll (chooseInteger (0, 999999999999)) \pico ->
+                        let
+                            time = UTCTime (fromGregorian year 2 28) (picosecondsToDiffTime (second * 1000000000000 + pico))
+                            encoded = toRemark (plain (SaidToBe "owner") time)
+                        in
+                            (encoded >>= fromRemark) === (encoded >>= referenceRemark)
+
+    it "日付・時刻・小数の境界と不正表記でも拒否理由を変えない" do
+        let
+            compareAt text = do
+                let
+                    document =
+                        fields [("as", fields [("name", Written "owner")]), ("at", Written text), ("using", List [])]
+                            :: Document Plain
+                fromRemark document `shouldBe` referenceRemark document
+        for_ ["0000-01-01", "1900-02-29", "2000-02-29", "2027-00-01", "2027-04-31", "9999-12-31"] \date ->
+            for_ ["00:00:00", "23:59:59", "23:59:60", "24:00:00", "00:60:00", "00:00:６0"] \clock ->
+                for_ ["", ".", ".0", ".1", ".10", ".000000000001", ".1234567890123"] \suffix ->
+                    compareAt (date <> "T" <> clock <> suffix <> "Z")
+
     it "欄ごとの正規形検査は全文書との照合と復号値も拒否理由も一致する" do
         for_ remarks \remark -> do
             document <- expectRight "付随情報" (toRemark remark)

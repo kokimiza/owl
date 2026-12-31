@@ -12,10 +12,12 @@ module Infrastructure.Codec.Remark
     )
 where
 
-import Control.Monad (unless)
+import Control.Monad (guard, unless)
+import Data.Char (ord)
 import Data.Map.Strict (Map)
 import Data.Set (Set)
-import Data.Time.Clock (UTCTime)
+import Data.Time.Calendar (fromGregorianValid)
+import Data.Time.Clock (UTCTime (..), picosecondsToDiffTime)
 import Data.Time.Format.ISO8601 (formatShowM, iso8601Format, iso8601ParseM)
 import Eyrie (CommitId, Document (..), Plain, fieldName, fieldNameText)
 
@@ -41,6 +43,49 @@ data Remark = Remark {
 
 renderTime :: UTCTime -> Either String T.Text
 renderTime time = maybe (Left "時刻を書けない") (Right . T.pack) (formatShowM iso8601Format time)
+
+
+{- | 書き手が出力する UTC の通常秒だけを直接読む。日付は暦で検証し、小数は
+末尾が 0 でない 1〜12 桁のときだけ正規形とする。うるう秒や別表記など、
+この形に入らないものは ISO 8601 の復号と再符号化で拒否理由まで確かめる。
+-}
+canonicalTime :: String -> Maybe UTCTime
+canonicalTime input = do
+    (year, '-' : months) <- digits 4 input
+    (month, '-' : days) <- digits 2 months
+    (day, 'T' : hours) <- digits 2 days
+    date <- fromGregorianValid (fromIntegral year) month day
+    (hour, ':' : minutes) <- digits 2 hours
+    (minute, ':' : secondsText) <- digits 2 minutes
+    (second, suffix) <- digits 2 secondsText
+    guard (hour < 24 && minute < 60 && second < 60)
+    pico <- case suffix of
+        "Z" -> Just 0
+        '.' : rest -> fraction 12 0 rest
+        _ -> Nothing
+    let
+        seconds = (hour * 60 + minute) * 60 + second
+    pure (UTCTime date (picosecondsToDiffTime (fromIntegral seconds * 1000000000000 + pico)))
+    where
+        digits :: Int -> String -> Maybe (Int, String)
+        digits count = consume count 0
+            where
+                consume 0 value rest = Just (value, rest)
+                consume left value (ch : rest) = do
+                    next <- digit ch
+                    consume (left - 1) (value * 10 + next) rest
+                consume _ _ [] = Nothing
+        digit ch = do
+            guard ('0' <= ch && ch <= '9')
+            pure (ord ch - ord '0')
+        fraction :: Int -> Integer -> String -> Maybe Integer
+        fraction places value "Z" = do
+            guard (value `mod` 10 /= 0)
+            pure (value * 10 ^ places)
+        fraction places value (ch : rest) | places > 0 = do
+            next <- digit ch
+            fraction (places - 1) (value * 10 + fromIntegral next) rest
+        fraction _ _ _ = Nothing
 
 
 toRemark :: Remark -> Either String (Document Plain)
@@ -71,13 +116,19 @@ fromRemark document = do
         Fields fields
             | [("as", speaker), ("at", Written at), ("using", used)] <- named fields -> do
                 (who, canonical) <- speakerFrom speaker
-                time <- maybe (Left "時刻を読めない") Right (iso8601ParseM (T.unpack at))
+                let
+                    raw = T.unpack at
+                (time, checkTime) <- case canonicalTime raw of
+                    Just time -> Right (time, Right True)
+                    Nothing -> do
+                        time <- maybe (Left "時刻を読めない") Right (iso8601ParseM raw)
+                        pure (time, (at ==) <$> renderTime time)
                 permissions <- fromStoredDocument used
                 -- すべて復号した後に正規形を確かめる。拒否理由の順序も変えない。
-                rendered <- renderTime time
+                canonicalAt <- checkTime
                 -- 写像と集合への復号だけでは、重複や順序の違いが消える。
                 encoded <- storedDocument permissions :: Either String (Document Plain)
-                unless (canonical && at == rendered && used == encoded) (Left "付随情報の書き方が違う")
+                unless (canonical && canonicalAt && used == encoded) (Left "付随情報の書き方が違う")
                 pure (Remark who time permissions)
         _ -> Left "付随情報の欄が違う"
     where
