@@ -377,10 +377,14 @@ spec = aroundAll buildOnce $ do
                     keys = approvalKeys given
                     record = root </> "record"
                     local = record </> "local"
-                BS.writeFile (local </> "private") "device"
+                for_ ["local", "waiting", "refused"] \folder ->
+                    BS.writeFile (record </> folder </> "private") "device"
+                BS.writeFile (record </> "unrelated") "private"
                 BS.writeFile (record </> "tmp" </> "unfinished") "partial"
                 report <- expectRight "a backup" =<< backupBook keys root testPeer dest now
-                for_ ["local", "tmp"] \folder ->
+                names <- listDirectory (backupPath report </> "record")
+                filter (`notElem` ["record.json", "commits", "packs", "witnesses", "attached"]) names `shouldBe` []
+                for_ ["local", "tmp", "waiting", "refused"] \folder ->
                     doesDirectoryExist (backupPath report </> "record" </> folder) `shouldReturn` False
                 removeDirectoryRecursive local
                 createDirectory local

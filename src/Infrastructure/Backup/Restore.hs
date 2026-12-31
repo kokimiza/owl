@@ -94,13 +94,15 @@ restoreBook keys backup dir peer = guardedIO $ runExceptT do
         liftIO (copyTree backup temporary)
         (objects, catalogBody, catalog, sealed) <- verifyCopy
         -- 旧目録が写しを含む場合も、全ファイルを照合した後、開く前に除く。
-        when (catalogFormat catalog >= 3) $
-            liftIO $
-                for_ ["local", "tmp"] \name -> do
-                    let
-                        path = temporary </> "record" </> name
-                    exists <- doesDirectoryExist path
-                    when exists (removeDirectoryRecursive path)
+        when (catalogFormat catalog >= 3) $ liftIO do
+            let
+                record = temporary </> "record"
+            names <- listDirectory record
+            for_ (filter (`notElem` recordParts) names) \name -> do
+                let
+                    path = record </> name
+                directory <- doesDirectoryExist path
+                if directory then removeDirectoryRecursive path else removeFile path
         holds <- holdsKeys catalog
         -- 鍵の有無で変わるのは、中身の検証と結果だけ。確定は共通
         restored <-

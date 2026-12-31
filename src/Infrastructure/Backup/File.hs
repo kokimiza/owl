@@ -11,6 +11,7 @@ module Infrastructure.Backup.File
     , manifestFile
     , manifestPeers
     , filesBelow
+    , recordParts
     , isLink
     , guardedIO
     )
@@ -153,6 +154,8 @@ copyBook book target repository now stored = do
 -}
 copyWritable :: FilePath -> FilePath -> IO ()
 copyWritable from to = do
+    linked <- pathIsSymbolicLink from
+    when linked (fail "バックアップ対象がリンクです")
     copyFile from to
     permissions <- getPermissions to
     unless (writable permissions) (setPermissions to (setOwnerWritable True permissions))
@@ -172,17 +175,21 @@ manifestPeers root = do
 
 -- | @dir@ の下のファイル。リンクは辿らず、それ自体を返す（照合で 'LinkedFile' にする）。
 filesBelow :: FilePath -> IO [FilePath]
-filesBelow = filesExcept []
+filesBelow = filesMatching (const True)
 
 
--- | 除外するのは直下だけ。端末の写しと作成途中のファイルには入らない。
-filesExcept :: [FilePath] -> FilePath -> IO [FilePath]
-filesExcept excluded dir = do
+-- | 正本とともに渡すものだけを選ぶ（FR-EYR-124、eyrie 設計書 4.2）。
+recordParts :: [FilePath]
+recordParts = ["record.json", "commits", "packs", "witnesses", "attached"]
+
+
+filesMatching :: (FilePath -> Bool) -> FilePath -> IO [FilePath]
+filesMatching include dir = do
     exists <- doesDirectoryExist dir
     if not exists
         then pure []
         else do
-            entries <- map (dir </>) . filter (`notElem` excluded) <$> listDirectory dir
+            entries <- map (dir </>) . filter include <$> listDirectory dir
             links <- filterM isLink entries
             let
                 plain = filter (`notElem` links) entries
@@ -213,7 +220,7 @@ copyRecordBook
 copyRecordBook book target repository now tips txCount = do
     createDirectoryIfMissing True target
     copyWritable (identityFile book) (identityFile target)
-    files <- filesExcept ["local", "tmp"] (book </> "record")
+    files <- filesMatching (`elem` recordParts) (book </> "record")
     copied <- forM files \f -> do
         let
             relative = makeRelative book f

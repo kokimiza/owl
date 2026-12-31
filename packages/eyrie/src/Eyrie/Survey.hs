@@ -141,7 +141,8 @@ surveying seen app ring at depth onDevice = go (5 :: Int)
             packed <- listing Packs
             later <- listing Waiting
             turned <- listing Refused
-            other <- traverse listing [Witnesses, Attached, Local]
+            -- 全検査は端末の写しの置き場を一覧できなくても行える。
+            other <- traverse listing ([Witnesses, Attached] <> [Local | depth /= Whole])
             let
                 paths = Set.toAscList (found loose <> found packed)
             if null paths then throwE NothingThere else pure ()
