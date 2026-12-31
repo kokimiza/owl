@@ -173,10 +173,11 @@ predictPosting slots at events judged = do
     guard (posting events)
     enterRecord slots at events judged <$> project judged events
     where
-        posting ( FactEvent (Fact.FactRecorded _) : DecisionEvent (Decision.DecisionProposed _)
-                        : DecisionEvent (Decision.DecisionConfirmed _)
-                        : rest
-                    ) = journal rest
+        posting
+            ( FactEvent (Fact.FactRecorded _) : DecisionEvent (Decision.DecisionProposed _)
+                    : DecisionEvent (Decision.DecisionConfirmed _)
+                    : rest
+                ) = journal rest
         posting rest = journal rest
         journal [JournalEvent (Journal.JournalDrafted _), JournalEvent (Journal.JournalPosted _ _)] = True
         journal _ = False
