@@ -26,10 +26,10 @@ import Application.Port.Resolve.Error (RequestError)
 import Application.Port.Resolve.Reference
     ( resolveAccountAny
     , resolveCounterparty
-    , resolveNodeRef
     , resolveReport
     , resolveTxId
     )
+import Application.Port.Resolve.Reference.Node (resolveNodeRef)
 import Domain.Book
     ( BookState
     , TxHeader (..)

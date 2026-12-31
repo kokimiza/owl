@@ -40,7 +40,6 @@ module Application.Port.Resolve.Reference
     , resolveClose
     , resolveLine
     , resolveSubject
-    , resolveNodeRef
     , resolveAccountAny
     , resolveSubaccountAny
     , resolveTxId

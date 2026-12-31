@@ -845,6 +845,7 @@ library
         Application.Port.Resolve.Reference.Ledger
         Application.Port.Resolve.Reference.Source
         Application.Port.Resolve.Reference.Master
+        Application.Port.Resolve.Reference.Node
         Application.Port.Resolve.Reference.Subject
         Application.Port.Resolve.Reference.Deadline
         Application.Port.Book.CreateBook

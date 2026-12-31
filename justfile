@@ -37,6 +37,7 @@ lint:
     {{python}} ci/advisories.py
     {{python}} ci/requirements.py
     {{python}} ci/acceptance.py
+    {{python}} ci/test_style.py
     {{python}} ci/style.py
     {{python}} ci/tracker.py
     {{python}} ci/search_index.py
