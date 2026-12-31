@@ -285,6 +285,8 @@ noticeChecks = map \case
     WitnessContradiction -> WitnessContradictionFound
     DiscardFailed -> DiscardFailedFound
     MergeFailed -> MergeFailedFound
+    RecoveryChoiceUnconfirmed -> RecoveryChoiceUnconfirmedFound
+    RecoveryDiverged -> RecoveryDivergedFound
     StorageNotice warning -> case warning of
         ErasureUnfinished _ -> StorageNoticeFound ErasureUnfinishedNotice 0
         ErasureUnchecked count -> StorageNoticeFound ErasureUncheckedNotice count

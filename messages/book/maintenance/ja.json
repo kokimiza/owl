@@ -44,6 +44,8 @@
   "ViewOnly": { "text": "バックアップか他の端末から復元するまで、照会だけができ、変更はできません。" },
   "AttestationSkipped": { "text": "Warning：証言に使える鍵か、この端末の登録がないため、進んだことの証言を飛ばしました。" },
   "AttestationFailed": { "text": "Warning：進んだことの証言か、その控えを書けませんでした。次に書いたときにもう一度試します。" },
+  "RecoveryDiverged": { "text": "別の復旧を選んだ端末があります。選択が異なる間は記帳を統合できません。" },
+  "RecoveryChoiceUnconfirmed": { "text": "復旧の記録は保存されましたが、端末の選択を控えられませんでした。" },
   "EnvelopesUndelivered": { "text": "Warning：記録の鍵の封筒を置けませんでした。相手は新しい記録を読めません。次に開いたときに作ります。" },
   "StorageWarning": { "text": "Warning：保存の注意があります。記録は開けていますが、置き直しや片付けが終わっていないものがあります。" }
 }

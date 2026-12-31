@@ -59,6 +59,8 @@
     "behindControl": { "text": "the book folder is older than the witness copy: it may have been rolled back" },
     "witnessContradiction": { "text": "contradicting attestations from the same device: its key may be copied" },
     "discardFailed": { "text": "could not discard records beyond the limit; will retry when the book is next opened" },
+    "recoveryDiverged": { "text": "Another device chose a different recovery. Entries cannot be merged while the choices differ." },
+    "recoveryChoiceUnconfirmed": { "text": "The recovery was recorded, but this device could not save its choice." },
     "mergeFailed": { "text": "could not merge the branches; records are kept and merging will be retried" },
     "controlUnconfirmed": { "text": "cannot check for rollback: the witness copy is missing or unreadable" },
     "attestationSkipped": { "text": "attestation skipped: no usable key or this device is not registered" },

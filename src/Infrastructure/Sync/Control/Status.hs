@@ -147,6 +147,8 @@ noticeName = \case
     WitnessContradictionFound -> "witness-contradiction"
     DiscardFailedFound -> "discard-failed"
     MergeFailedFound -> "merge-failed"
+    RecoveryChoiceUnconfirmedFound -> "recovery-choice-unconfirmed"
+    RecoveryDivergedFound -> "recovery-diverged"
     StorageNoticeFound kind count -> storageNoticeName kind <> ":" <> T.pack (show count)
     _ -> "other"
 
@@ -194,6 +196,8 @@ parseNotice name = case name of
     "witness-contradiction" -> Just WitnessContradictionFound
     "discard-failed" -> Just DiscardFailedFound
     "merge-failed" -> Just MergeFailedFound
+    "recovery-choice-unconfirmed" -> Just RecoveryChoiceUnconfirmedFound
+    "recovery-diverged" -> Just RecoveryDivergedFound
     _ -> case T.splitOn ":" name of
         [kind, count] ->
             StorageNoticeFound

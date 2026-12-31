@@ -56,6 +56,8 @@ data Notice
       DiscardFailed
     | -- | 分岐を統合できなかった。記録は残っており、もう一度試す
       MergeFailed
+    | RecoveryChoiceUnconfirmed
+    | RecoveryDiverged
     deriving stock (Eq, Show)
 
 

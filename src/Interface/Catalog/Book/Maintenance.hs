@@ -50,6 +50,8 @@ data MaintenanceMessage
     | AttestationFailedMessage
     | MissingRecordKey Text
     | EnvelopesUndeliveredMessage
+    | RecoveryChoiceUnconfirmedMessage
+    | RecoveryDivergedMessage
     | StorageWarningMessage
     | -- | 中断で残った一時ファイル
       Leftover Text
@@ -113,6 +115,8 @@ maintenanceText lang = \case
     AttestationFailedMessage -> attestationFailed loc
     MissingRecordKey name -> Failure.failureText lang (Failure.RecordKeyMissing name)
     EnvelopesUndeliveredMessage -> envelopesUndelivered loc
+    RecoveryChoiceUnconfirmedMessage -> recoveryChoiceUnconfirmed loc
+    RecoveryDivergedMessage -> recoveryDiverged loc
     StorageWarningMessage -> storageWarning loc
     Leftover path -> leftover loc path
     RemoveLeftovers -> removeLeftovers loc

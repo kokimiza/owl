@@ -25,7 +25,10 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
 
-import Domain.Membership (PeerId)
+import Domain.Book.Step (judgedDirectory)
+import Domain.Book.Step.Directory (Page (OrganizationPage), notedOn)
+import Domain.Event (DomainEvent (MembershipEvent))
+import Domain.Membership (MembershipEvent (OrganizationCreated), PeerId)
 import Infrastructure.Lineage.Attesting
 import Infrastructure.Lineage.Envelope
 import Infrastructure.Lineage.KeyRing
@@ -104,24 +107,40 @@ receiving desk at lineage@(OpenLineage r _) bytes = runExceptT do
         now = recordNow (imported (result got))
     let
         found = map findingNotice (findings (result got))
-    if Set.null taken
-        then
-            pure
-                ( noticed
-                    (noticesOf lineage)
-                    (OpenLineage now (map StorageNotice (warnings got) <> found))
-                )
-        else
-            ( \done ->
-                noticed
-                    (noticesOf lineage)
-                    ( OpenLineage
-                        (recordNow (result done))
-                        (map StorageNotice (warnings got <> warnings done) <> found)
+    updated <-
+        if Set.null taken
+            then
+                pure
+                    ( noticed
+                        (noticesOf lineage)
+                        (OpenLineage now (map StorageNotice (warnings got) <> found))
                     )
-            )
-                <$> withExceptT (NotShared . NotTaken) (ExceptT (importCommits now []))
+            else
+                ( \done ->
+                    noticed
+                        (noticesOf lineage)
+                        ( OpenLineage
+                            (recordNow (result done))
+                            (map StorageNotice (warnings got <> warnings done) <> found)
+                        )
+                )
+                    <$> withExceptT (NotShared . NotTaken) (ExceptT (importCommits now []))
+    if Map.null (recoveryConflicts updated)
+        then pure updated
+        else case updated of
+            OpenLineage current _ -> case organizationOf (reading (calculated current)) of
+                [org] -> ExceptT (reconsiderRecovery org desk at updated)
+                _ -> throwError InConflict
     where
+        organizationOf view =
+            Set.toList . Set.fromList $
+                [ org
+                | state <- case view of
+                    Agreed _ one -> [one]
+                    Conflicted conflict -> Map.elems (branches conflict)
+                , MembershipEvent (OrganizationCreated org _ _ _ _) <-
+                    notedOn (const True) OrganizationPage (judgedDirectory state)
+                ]
         isOurs record one =
             isJust (addressed one)
                 || not (Map.null (recoveryRecipients record [one]))

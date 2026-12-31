@@ -153,4 +153,6 @@ mood = \case
         WitnessContradictionFound -> Bad
         DiscardFailedFound -> Bad
         MergeFailedFound -> Bad
+        RecoveryChoiceUnconfirmedFound -> Bad
+        RecoveryDivergedFound -> Bad
         StorageNoticeFound _ _ -> Bad

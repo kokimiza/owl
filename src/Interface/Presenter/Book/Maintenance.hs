@@ -72,6 +72,8 @@ noticeWarnings = map \case
     WitnessContradiction -> [SyncToCheck]
     DiscardFailed -> [SyncToCheck]
     MergeFailed -> [SyncToCheck]
+    RecoveryChoiceUnconfirmed -> [RecoveryChoiceUnconfirmedMessage]
+    RecoveryDiverged -> [RecoveryDivergedMessage]
     StorageNotice _ -> [StorageWarningMessage]
 
 
@@ -88,6 +90,8 @@ checkWarnings checks =
             WitnessContradictionFound -> [[SyncToCheck]]
             DiscardFailedFound -> [[SyncToCheck]]
             MergeFailedFound -> [[SyncToCheck]]
+            RecoveryChoiceUnconfirmedFound -> [[RecoveryChoiceUnconfirmedMessage]]
+            RecoveryDivergedFound -> [[RecoveryDivergedMessage]]
             StorageNoticeFound _ _ -> [[StorageWarningMessage]]
             _ -> []
         )

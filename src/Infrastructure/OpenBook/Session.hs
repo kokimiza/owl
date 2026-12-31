@@ -58,6 +58,8 @@ module Infrastructure.OpenBook.Session
     , data WitnessContradiction
     , data DiscardFailed
     , data MergeFailed
+    , data RecoveryChoiceUnconfirmed
+    , data RecoveryDiverged
     , data StorageNotice
     , checkBook
     , LockOwner (..)

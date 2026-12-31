@@ -207,6 +207,36 @@ oldPhone = mkId 704
 
 spec :: Spec
 spec = describe "Infrastructure.Lineage.Exchange" do
+    it "FR-EYR-132 同じ復旧の鍵を並行して使った二台は自分の選択を保ち、選び直せる" $
+        withDevices [(laptop, Owner), (tablet, Bookkeeper), (oldPhone, Bookkeeper)] \made first' devices -> do
+            second <- lastOf "二台目" (take 1 devices)
+            let
+                use device peer = do
+                    nextCode <- newRecoveryCode
+                    nextKey <- newRecoveryKey
+                    let
+                        statement = (saying (revoking peer)) {through = Recovering (recovery made) nextCode nextKey}
+                    recorded <-
+                        recordIn (own device) (localStore (place device)) (book device) statement >>= expectRight "失効"
+                    pure device {book = recorded}
+                tips (OpenLineage r _) = adoptedHeads (calculated r)
+                rejected (OpenLineage r _) =
+                    [p | Unauthorised reasons <- Map.elems (judgements (calculated r)), NotChosen p _ <- toList reasons]
+                reopen device = openLineage (organization made) (own device) (localStore (place device)) >>= expectRight "開く"
+            a <- use first' tablet
+            b <- use second oldPhone
+            (left, right) <- swapping a b
+            tips (book left) `shouldBe` tips (book a)
+            tips (book right) `shouldBe` tips (book b)
+            reopened <- reopen left
+            tips reopened `shouldBe` tips (book a)
+            noticesOf reopened `shouldContain` [RecoveryDiverged]
+            principal <- lastOf "使用した主体" (rejected reopened)
+            chosen <- lastOf "二台目の記録" (Set.toList (tips (book b)))
+            changed <-
+                chooseRecovery (organization made) (own a) (localStore (place a)) principal chosen
+                    >>= expectRight "選び直し"
+            tips changed `shouldBe` tips (book b)
     it "FR-SYN-006 伝文が上限を1バイトでも超えたら取り込む前に断る" $
         withDevices [(laptop, Owner)] \_ phone' _ -> do
             let

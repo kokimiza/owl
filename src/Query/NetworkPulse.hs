@@ -117,6 +117,8 @@ data TrustCheck
       DiscardFailedFound
     | -- | 分岐を統合できなかった
       MergeFailedFound
+    | RecoveryChoiceUnconfirmedFound
+    | RecoveryDivergedFound
     | -- | 保存の注意（種類と、関係する件数）
       StorageNoticeFound StorageNoticeKind Int
     deriving stock (Eq, Show)
@@ -135,6 +137,8 @@ isNoticeCheck = \case
     WitnessContradictionFound -> True
     DiscardFailedFound -> True
     MergeFailedFound -> True
+    RecoveryChoiceUnconfirmedFound -> True
+    RecoveryDivergedFound -> True
     StorageNoticeFound _ _ -> True
     _ -> False
 

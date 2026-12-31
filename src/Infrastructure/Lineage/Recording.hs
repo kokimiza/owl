@@ -16,6 +16,9 @@ module Infrastructure.Lineage.Recording
     , foundLineage
     , openLineage
     , openLineageAt
+    , recoveryConflicts
+    , chooseRecovery
+    , reconsiderRecovery
     , recordAttachments
     , recordAttachmentsNamed
     , attachRecordAttachments
@@ -146,19 +149,59 @@ openLineageAt :: Depth -> OrganizationId -> Desk -> Store -> IO (Either Trouble 
 openLineageAt depth org desk at = runExceptT do
     attached <- toList . attachedOnes <$> withExceptT NotAttached (ExceptT (attachedTo at))
     _ <- withExceptT KeysUnavailable (ExceptT (takeDelivered desk attached))
-    held <-
-        withExceptT NotOpened . ExceptT $
-            withRecord
-                depth
-                (bookApplication (deskBook desk) org Map.empty)
-                (custodyOf desk)
-                at
-                (pure . openedBook)
+    initial <- openWithChoices depth org desk at Map.empty
+    held <- reconsiderRecoveryAt depth org desk at initial
     -- 通常は読める範囲を返すが、全検査では一部だけの状態を成功としない。
     case held of
         OpenLineage r _ ->
             when (depth == Whole && not (null (troubles r))) (throwError (IncompleteRecord (lackedKeys held)))
     liftIO (delivering desk at held >>= compared desk)
+
+
+openWithChoices
+    :: Depth -> OrganizationId -> Desk -> Store -> Map Principal CommitId -> ExceptT Trouble IO OpenLineage
+openWithChoices depth org desk at choices =
+    withExceptT NotOpened . ExceptT $
+        withRecord
+            depth
+            (bookApplication (deskBook desk) org choices)
+            (custodyOf desk)
+            at
+            (pure . openedBook)
+
+
+recoveryConflicts :: OpenLineage -> Map Principal (Set CommitId)
+recoveryConflicts (OpenLineage r _) = contested (calculated r)
+
+
+-- | 選択は記録に実在する使用に限る。控えが指す記録が未着なら、勝手に別の使用を選ばない。
+reconsiderRecoveryAt
+    :: Depth -> OrganizationId -> Desk -> Store -> OpenLineage -> ExceptT Trouble IO OpenLineage
+reconsiderRecoveryAt depth org desk at held = do
+    choices <- Map.mapMaybe id <$> Map.traverseWithKey selected (recoveryConflicts held)
+    if Map.null choices
+        then pure held
+        else noticed (RecoveryDiverged : noticesOf held) <$> openWithChoices depth org desk at choices
+    where
+        selected principal uses = do
+            saved <- withExceptT KeysUnavailable (ExceptT (recoveryChoice desk principal))
+            pure (saved >>= \raw -> listToMaybe [i | i <- Set.toList uses, commitIdBytes i == raw])
+
+
+reconsiderRecovery
+    :: OrganizationId -> Desk -> Store -> OpenLineage -> IO (Either Trouble OpenLineage)
+reconsiderRecovery org desk at = runExceptT . reconsiderRecoveryAt Compared org desk at
+
+
+chooseRecovery
+    :: OrganizationId -> Desk -> Store -> Principal -> CommitId -> IO (Either Trouble OpenLineage)
+chooseRecovery org desk at principal chosen = runExceptT do
+    initial <- openWithChoices Whole org desk at Map.empty
+    when
+        (not (Set.member chosen (Map.findWithDefault Set.empty principal (recoveryConflicts initial))))
+        (throwError InConflict)
+    withExceptT KeysUnavailable (ExceptT (keepRecoveryChoice desk principal chosen))
+    reconsiderRecoveryAt Whole org desk at initial
 
 
 -- | 記録に付いている付帯物を読む。付帯物の内容の検証は利用側が行う。
@@ -343,7 +386,15 @@ recordPlanned desk at (PlannedRecord (Line r parent _ _ _) plan author' through'
             sealed <- withExceptT CodeNotSealed (ExceptT (sealedRecovery record code next))
             withExceptT NotAttached (ExceptT (attach at [sealed]))
         after <- written (append r parent author' signer draft)
-        liftIO (afterWriting desk at (noticed warned (openedBook after)))
+        -- 追記は成立済み。控えの失敗で同じ復旧をもう一度書かせない。
+        missing <- liftIO case through' of
+            ThisDevice -> pure []
+            Recovering {} -> case Set.toList (position (result after) Set.\\ position r) of
+                [top] ->
+                    either (const [RecoveryChoiceUnconfirmed]) (const [])
+                        <$> keepRecoveryChoice desk author' (refersTo top)
+                _ -> pure [RecoveryChoiceUnconfirmed]
+        liftIO (afterWriting desk at (noticed (warned <> missing) (openedBook after)))
     where
         succeeding = case through' of
             ThisDevice -> Nothing

@@ -12,6 +12,8 @@ module Infrastructure.OpenBook.Session.Check
     , data WitnessContradiction
     , data DiscardFailed
     , data MergeFailed
+    , data RecoveryChoiceUnconfirmed
+    , data RecoveryDiverged
     , data StorageNotice
     , checkBook
     , unlockBook
@@ -63,6 +65,8 @@ type RecordNotice = Trouble.Notice
     , WitnessContradiction
     , DiscardFailed
     , MergeFailed
+    , RecoveryChoiceUnconfirmed
+    , RecoveryDiverged
     , StorageNotice
     #-}
 
@@ -93,6 +97,14 @@ pattern WitnessContradiction = Trouble.WitnessContradiction
 
 pattern DiscardFailed :: RecordNotice
 pattern DiscardFailed = Trouble.DiscardFailed
+
+
+pattern RecoveryDiverged :: RecordNotice
+pattern RecoveryDiverged = Trouble.RecoveryDiverged
+
+
+pattern RecoveryChoiceUnconfirmed :: RecordNotice
+pattern RecoveryChoiceUnconfirmed = Trouble.RecoveryChoiceUnconfirmed
 
 
 pattern MergeFailed :: RecordNotice
