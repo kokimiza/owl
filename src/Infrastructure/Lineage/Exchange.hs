@@ -128,7 +128,7 @@ receiving desk at lineage@(OpenLineage r _) bytes = runExceptT do
     if Map.null (recoveryConflicts updated)
         then pure updated
         else case updated of
-            OpenLineage current _ -> case organizationOf (reading (calculated current)) of
+            OpenLineage updatedRecord _ -> case organizationOf (current updatedRecord) of
                 [org] -> ExceptT (reconsiderRecovery org desk at updated)
                 _ -> throwError InConflict
     where

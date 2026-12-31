@@ -25,7 +25,12 @@ import Passbooks (bookName, custodian, foundingFor, onDisk)
 spec :: Spec
 spec = describe "FR-EYR-094 記録の取り違えを、型で防ぐ" do
     it "作る・開く・足す・読む・畳む・受け取るが、公開しているものだけでできる" do
-        (sent, base) <- onDisk emptyDisk \store -> creating store \(Done r _) -> do
+        (sent, base) <- onDisk emptyDisk \store -> creating store \done -> completed done \ws r -> do
+            ws `shouldBe` []
+            problems r `shouldBe` []
+            case current r of
+                Agreed _ _ -> pure ()
+                Conflicted _ -> expectationFailure "根だけで競合した"
             wrote <- traverse (\h -> append r h (theirs r) (signerFor "founder") five) (Set.toList (position r))
             case wrote of
                 [Right (Done r' _)] -> do

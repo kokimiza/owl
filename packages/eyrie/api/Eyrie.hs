@@ -123,9 +123,12 @@ module Eyrie
     , Choice (..)
     , AppendFailure (..)
     , Unwritable (..)
+    , completed
     , Done (..)
     , Warning (..)
     , rootOf
+    , current
+    , problems
     , calculated
     , position
     , CommitRef
@@ -271,3 +274,18 @@ import Eyrie.Weigh
 -- | 新しい記録の名前。推測できない乱数で作る。
 newRecordName :: IO RecordName
 newRecordName = fresh 16 recordName
+
+
+-- | 採用された先端を合わせた状態。競合していれば分岐ごとの状態を返す。
+current :: Record s permission event state violation -> Reading state violation
+current = reading . calculated
+
+
+-- | 状態が一つに決まっても、読めなかった記録がないか別に確認する。
+problems :: Record s permission event state violation -> [Trouble]
+problems = troubles
+
+
+-- | 成功した操作の警告と結果を一緒に受け取る。
+completed :: Done a -> ([Warning] -> a -> b) -> b
+completed (Done value notices) use = use notices value

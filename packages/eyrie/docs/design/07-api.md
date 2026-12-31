@@ -136,6 +136,8 @@ history r top base =
 
 `ancestorsOf` は指定点自身を含む。複数の点なら祖先の和集合を取る。`rangeFrom` は集合を受け取り、空なら対象は空。`rangeTips` は指定点を返す。`wholeRange` は除外された記録も含める。`excluding` は指定点とその祖先を差し引き、`matching` は足跡の条件を追加する。繰り返し指定すると除外は和集合、条件は論理積になる。読めなければ `Left Misread` を返す。
 
+`current record` は採用された先端を合わせた状態を返す。競合した場合は枝ごとの状態を返す。`problems record` は読めなかった記録を示す。合意していても別に確認する。`completed done use` は警告の一覧と結果をこの順で `use` に渡す。
+
 ## 7.3 変える操作
 
 ```haskell
@@ -180,10 +182,14 @@ finishErasure :: Record … -> IO (Done (Record …))
 ## 7.4 使う側から見た例
 
 ```haskell
-withRecord Compared (bindRecord ledger custody store) \(Done record warnings) ->
-    case Set.toList (position record) of
-        [head] -> append record head now signer withdrawal >>= either explain done
-        _      -> mergeHeads record now >>= …
+withRecord Compared (bindRecord ledger custody store) \opened ->
+    completed opened \warnings record -> do
+        reportWarnings warnings
+        case problems record of
+            p : ps -> reportIncomplete (p : ps)
+            [] -> case current record of
+                Conflicted conflict -> explainConflict conflict
+                Agreed _ state -> showState state
 ```
 
 試験用の応用は、口座の入出金だけの小さなものにする。登録・失効・消し込み・締めを持ち、OWLに頼らずに3章のすべてを試せるようにする。公開の条件である「OWL以外の、小さな応用」（要件定義書10.4節）を兼ねる。

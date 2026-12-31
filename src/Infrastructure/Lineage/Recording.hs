@@ -152,7 +152,7 @@ openLineageAt depth org desk at = runExceptT do
     -- 通常は読める範囲を返すが、全検査では一部だけの状態を成功としない。
     case held of
         OpenLineage r _ ->
-            when (depth == Whole && not (null (troubles r))) (throwError (IncompleteRecord (lackedKeys held)))
+            when (depth == Whole && not (null (problems r))) (throwError (IncompleteRecord (lackedKeys held)))
     liftIO (delivering desk at held >>= compared desk)
 
 
@@ -476,7 +476,7 @@ claimOf key now =
 
 -- | 合わせた状態。合わなければ、ない。
 agreedOn :: OpenLineage -> Maybe (Judged CommitId)
-agreedOn (OpenLineage r _) = case reading (calculated r) of
+agreedOn (OpenLineage r _) = case current r of
     Agreed _ state -> Just state
     Conflicted _ -> Nothing
 
@@ -509,7 +509,7 @@ deliver desk at (OpenLineage r _) = do
     withExceptT NotAttached (ExceptT (attach at missing))
     where
         heads = mapMaybe (authorityOf (calculated r)) (Set.toList (adoptedHeads (calculated r)))
-        directories = case reading (calculated r) of
+        directories = case current r of
             Agreed _ state -> [judgedDirectory state]
             Conflicted conflict -> map judgedDirectory (Map.elems (branches conflict))
         devices :: Map ByteString (Set ByteString)
@@ -558,7 +558,7 @@ wordingOf (OpenLineage r _) = first NotRead <$> wordingIn r
 -}
 readBook :: Desk -> OpenLineage -> IO (Either Trouble Chronicle)
 readBook desk (OpenLineage r _) = runExceptT do
-    (range, judged) <- case reading (calculated r) of
+    (range, judged) <- case current r of
         Agreed _ state -> pure (wholeRange r, state)
         Conflicted conflict -> do
             (top, state) <- ownLine (deskPeer desk) r conflict
@@ -571,7 +571,7 @@ readBook desk (OpenLineage r _) = runExceptT do
 -}
 readBranches :: Desk -> OpenLineage -> IO (Either Trouble [(CommitId, Chronicle)])
 readBranches desk (OpenLineage r _) = runExceptT do
-    branches <- case reading (calculated r) of
+    branches <- case current r of
         Agreed _ state -> pure [(refersTo top, state) | top <- Set.toList (position r)]
         Conflicted conflict -> pure (Map.toList (branches conflict))
     traverse

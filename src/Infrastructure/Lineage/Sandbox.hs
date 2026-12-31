@@ -36,7 +36,7 @@ import Data.Maybe (isNothing, mapMaybe)
 import Data.Text (Text)
 import Data.Time.Clock (UTCTime)
 import Data.UUID.Types (UUID)
-import Eyrie hiding (Judged, Refusal, Rule (..), Standpoint (..), StoreFailed, Unreadable)
+import Eyrie hiding (Judged, Refusal, Rule (..), Standpoint (..), StoreFailed, Unreadable, current)
 import GHC.Generics (Generic)
 import System.Directory
     ( createDirectoryIfMissing

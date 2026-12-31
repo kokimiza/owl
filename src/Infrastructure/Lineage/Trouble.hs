@@ -62,7 +62,7 @@ data Notice
 
 
 openedBook :: Done (BookRecord s) -> OpenLineage
-openedBook done = OpenLineage (result done) (map StorageNotice (warnings done))
+openedBook done = completed done \ws record -> OpenLineage record (map StorageNotice ws)
 
 
 noticesOf :: OpenLineage -> [Notice]

@@ -27,7 +27,7 @@ import Data.Bits (shiftL, (.|.))
 import Data.ByteArray.Encoding (Base (Base16), convertFromBase, convertToBase)
 import Data.ByteString (ByteString)
 import Data.Word (Word64)
-import Eyrie
+import Eyrie hiding (current)
 
 import Data.Aeson qualified as Aeson
 import Data.ByteArray qualified as BA
