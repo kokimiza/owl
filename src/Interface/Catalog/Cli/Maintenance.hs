@@ -23,7 +23,6 @@ module Interface.Catalog.Cli.Maintenance
     , recoveredVerifiedText
     , keysRotatedText
     , passkeyResetText
-    , recoveredKeysPendingText
     )
 where
 
@@ -114,10 +113,6 @@ recoveredVerifiedText lang = recoveredVerified (localeOf lang)
 
 passkeyResetText :: Language -> Text
 passkeyResetText lang = passkeyReset (localeOf lang)
-
-
-recoveredKeysPendingText :: Language -> Text
-recoveredKeysPendingText lang = recoveredKeysPending (localeOf lang)
 
 
 keysRotatedText :: Language -> Int -> Text

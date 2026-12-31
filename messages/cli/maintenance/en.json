@@ -57,9 +57,6 @@
   "passkeyReset": {
     "text": "The passkeys of the user were reset, and the new passkey was registered in the same record as the recovery."
   },
-  "recoveredKeysPending": {
-    "text": "The recovery is recorded, but the encryption keys were not renewed yet. Run owl peer rotate-keys."
-  },
   "recoveryHide": {
     "text": "\nPress Enter once you have written them down. The words will be hidden, and you will be asked for two of them."
   },

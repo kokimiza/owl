@@ -55,9 +55,7 @@ runRecovery lang keys peer root wanted = fmap (either id id) . runExceptT $ do
         approver = (\(PasskeyReset actor _ _) -> actor) <$> reset
     recovered <- peerStep (recoverOwnership (withPhone lang approver False opened) code reset)
     -- 復旧でコードは使い終える。新しいコードがあれば、保存の後に控え直させる
-    codeConfirmed <- liftIO $ case recoveredNextCode recovered of
-        Nothing -> pure True
-        Just nextCode -> confirmRecoveryCode lang nextCode
+    codeConfirmed <- liftIO (confirmRecoveryCode lang (recoveredNextCode recovered))
     checked <-
         withExceptT
             (\e -> Outcome (presentFailure lang plainLabels (NotSaved e)) 1)
@@ -72,15 +70,7 @@ runRecovery lang keys peer root wanted = fmap (either id id) . runExceptT $ do
                         presentFailure lang plainLabels (NotSaved (StoreFailed RecoveryCodeNotConfirmed))
                 in
                     Outcome notice {noticeLines = done <> noticeLines notice} 1
-            else case recoveredKeysPending recovered of
-                Nothing -> succeeded done
-                Just problem ->
-                    let
-                        Outcome notice code' = presentPeerError lang problem
-                    in
-                        Outcome
-                            notice {noticeLines = done <> (recoveredKeysPendingText lang : noticeLines notice)}
-                            code'
+            else succeeded done
     where
         peerStep :: IO (Either PeerError a) -> ExceptT Outcome IO a
         peerStep = withExceptT (presentPeerError lang) . ExceptT

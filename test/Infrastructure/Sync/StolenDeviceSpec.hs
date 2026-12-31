@@ -132,8 +132,7 @@ spec = parallel $ describe "FR-MEM-003 FR-MEM-004 9.8.5 端末の盗難と復旧
                     _ <- revokeWithRotation session (Id (devicePeer third)) lost Nothing code >>= accepted
                     pure ()
                 traverse_ (\from -> deliver id from second) [third, owner]
-                (replacement, keysPending) <- recoveredFrom code second
-                keysPending `shouldBe` Nothing
+                replacement <- recoveredFrom code second
                 when answered do
                     -- 互いの失効は自動では統合しない。復旧した端末が、自分の枝を残して解決する
                     conflicts <-
@@ -176,8 +175,7 @@ spec = parallel $ describe "FR-MEM-003 FR-MEM-004 9.8.5 端末の盗難と復旧
             _ <- revokeWithRotation session (Id (devicePeer third)) lost Nothing code >>= accepted
             traverse_ (\from -> deliver id from second) [third, owner]
             earlier <- openedTips <$> open second
-            (replacement, keysPending) <- recoveredFrom code second
-            keysPending `shouldBe` Nothing
+            replacement <- recoveredFrom code second
             conflicts <-
                 syncConflicts
                     (deviceKeys replacement)
@@ -210,13 +208,12 @@ spec = parallel $ describe "FR-MEM-003 FR-MEM-004 9.8.5 端末の盗難と復旧
     it
         "FR-MEM-003 a stolen owner does not take the book back with the recovery code that was already used"
         $ withThree \code stolen _ _ -> do
-            (replacement, keysPending) <- recoveredFrom code stolen
-            keysPending `shouldBe` Nothing
+            replacement <- recoveredFrom code stolen
             -- 盗まれた端末の写しから、使用済みの復旧コードで、新しい端末として登録し直す
             let
                 copied = stolen {deviceRoot = deviceRoot stolen <> "-copied"}
             copyDirectory (deviceRoot stolen) (deviceRoot copied)
-            (theirs, _) <- recoveredFrom code copied
+            theirs <- recoveredFrom code copied
             handler <-
                 bookSyncHandler
                     (deviceKeys replacement)
@@ -260,13 +257,12 @@ spec = parallel $ describe "FR-MEM-003 FR-MEM-004 9.8.5 端末の盗難と復旧
             traverse_ record [second, third]
             traverse_ (\from -> deliver id from owner) [second, third]
             settle owner
-            (replacement, keysPending) <- recoveredFrom code owner
-            keysPending `shouldBe` Nothing
+            replacement <- recoveredFrom code owner
             record replacement
     it "FR-EYR-133 採用されていない主体は実際の競合履歴でも関係する端末にだけ並ぶ" $
         withThree \code owner second third -> do
             deliver id owner second
-            (replacement, _) <- recoveredFrom code owner
+            replacement <- recoveredFrom code owner
             -- 同じ端末が、もう一方の複製からも並行して復旧する（復旧コードの競合する使用）
             let
                 otherRoot = deviceRoot second <> "-replacement"

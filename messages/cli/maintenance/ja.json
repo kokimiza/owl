@@ -41,9 +41,6 @@
   "passkeyReset": {
     "text": "利用者のパスキーの登録を初期化し、復旧と同じ記録で新しいパスキーを登録しました。"
   },
-  "recoveredKeysPending": {
-    "text": "復旧は記録しましたが、暗号鍵の更新はまだ終わっていません。owl peer rotate-keys を実行してください。"
-  },
   "recoveryHide": {
     "text": "\n書き留めたら Enter を押してください。語を隠してから、そのうちの 2 語を尋ねます。"
   },
