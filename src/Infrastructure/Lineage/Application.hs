@@ -79,7 +79,7 @@ bookApplication book org chosen' =
             Rules {
                 powers = endorsedBy permitted (ruledBy permitted)
                 , chosen = chosen'
-                , rule = Eyrie.Rule nothingJudged judged
+                , rule = Eyrie.Predictable nothingJudged judged predicted
                 }
         , decodeEvent = either (const Nothing) Just . fromSpoken
         , controlOf = controlIn
@@ -94,17 +94,20 @@ bookApplication book org chosen' =
         }
     where
         judged at entry state = do
+            (slots, view, events) <- inputs at entry state
+            first Refused (stepWithRedactableSlots slots view events state)
+        predicted at entry state = do
+            (slots, view, events) <- either (const Nothing) Just (inputs at entry state)
+            predictPosting slots view events state
+        inputs at entry state = do
             remark <- first RemarkUnreadable (fromRemark (about entry))
             Parts carried events erased <- arranged (spoken entry)
             traverse_ within events
             checkErased (Eyrie.knows at) state events erased
-            first
-                Refused
-                ( stepWithRedactableSlots
-                    [(slotNumber slot, slotEvent slot, slotField slot) | slot <- slotsOf (map toStored events)]
-                    (standpointOf at (spokenBy entry) remark carried)
-                    events
-                    state
+            pure
+                ( [(slotNumber slot, slotEvent slot, slotField slot) | slot <- slotsOf (map toStored events)]
+                , standpointOf at (spokenBy entry) remark carried
+                , events
                 )
         within = \case
             MembershipEvent (OrganizationCreated i _ _ _ _) | i /= org -> Left FromElsewhere

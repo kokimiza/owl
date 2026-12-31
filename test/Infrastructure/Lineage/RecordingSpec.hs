@@ -23,7 +23,8 @@ import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
-import Application.Command.Env (CommandEnv (..))
+import Application.Command.Env (CommandEnv (..), committedEvents, committedState)
+import Application.Command.Transaction.RecordTransaction (recordTransaction)
 import Domain.Actor.Approval (ActorClaim (..))
 import Domain.Actor.Registry (ActorEvent (..), NewCredential (..))
 import Domain.Authority.Key (VerifyingKey (..))
@@ -39,6 +40,7 @@ import Domain.Shared.Id (Id (..))
 import Domain.Shared.Ref (EntityRef (RefFact))
 import Infrastructure.Crypto.KeyStore
 import Infrastructure.Crypto.Recovery (newRecoveryCode)
+import Infrastructure.Lineage.Application (bookApplication)
 import Infrastructure.Lineage.Envelope
 import Infrastructure.Lineage.KeyRing
 import Infrastructure.Lineage.Recording
@@ -47,7 +49,7 @@ import Infrastructure.Lineage.Signing (passkeySigner)
 import Infrastructure.Membership (ensurePeerKeys)
 import Infrastructure.OpenBook.Session.Lineage (storeErrorOf)
 import Infrastructure.Store.Layout.Failure (StoreError (RecordKeysAbsent))
-import Support.AppFixtures (envOn)
+import Support.AppFixtures (envOn, expectCommitted, purchase)
 import Support.Fixtures
 import Support.Lineage
 import Support.PasskeyFixture
@@ -130,6 +132,29 @@ spec = describe "Infrastructure.Lineage.Recording" do
         again <- openLineage (organization made) (desk made) (localStore (folder made)) >>= expectRight "開く"
         stateIn again `shouldReturn` first'
         fmap bookId (bookIdentity first') `shouldBe` Just (deskBook (desk made))
+
+    it "NFR-EYR-006 replays small purchases across batches exactly as one record at a time" $ making \made -> do
+        let
+            here = desk made
+            store' = localStore (folder made)
+            app = bookApplication (deskBook here) (organization made) Map.empty
+            ordinary = rule (ruling app)
+            serial = app {ruling = (ruling app) {rule = Rule (start ordinary) (step ordinary)}}
+            addOne (book, opened) seed = do
+                saved <- expectCommitted (recordTransaction (envOn seed) book purchase)
+                newer <- recordIn here store' opened (saying (committedEvents saved)) >>= expectRight "record"
+                pure (committedState saved, newer)
+            inspect depth application' = do
+                seen <- withRecord depth application' (custodyOf here) store' \done -> do
+                    let
+                        evaluated = calculated (result done)
+                    pure (judgements evaluated, adoptedHeads evaluated, reading evaluated)
+                expectRight "open" seen
+        _ <- foldM addOne (created made, held made) [2 .. 42]
+        expected <- inspect Whole serial
+        inspect Whole app `shouldReturn` expected
+        inspect Compared app `shouldReturn` expected
+        inspect Compared app `shouldReturn` expected
 
     it "INV-016 ほかの帳簿の作成を、この帳簿の最初の記録にはできない" $ making \made -> withTempDir \elsewhere -> do
         let

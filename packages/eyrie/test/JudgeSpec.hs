@@ -18,6 +18,31 @@ import Support
 
 spec :: Spec
 spec = describe "EI-3 採否と状態" do
+    let
+        -- 断られる記録では、わざと全残高を失う予測を作る。次の判定に漏れてはいけない。
+        forecast at events prior = Just (either (const (start bankRule)) id (step bankRule at events prior))
+        proposed = bank {rule = Predictable (start bankRule) (step bankRule) forecast}
+        compareWithSerial s =
+            let
+                fetch = reads' (bodiesOf (root s : later s))
+                initial = settled s {later = []}
+                parallelResult = evaluation (runIdentity (advance proposed fetch (map footprint (later s)) initial))
+                answer e = (judgements e, adoptedHeads e, setAside e, reading e)
+            in
+                answer parallelResult === answer (settled s)
+    it "NFR-EYR-006 agrees with serial judgement through forks, revocation, exclusions and resolutions"
+        $ withNumTests 1500
+        $ forAllShrink histories smaller compareWithSerial
+    it "NFR-EYR-006 discards speculative successors after a refusal anywhere in a batch" $
+        forAll (chooseInt (2, 39)) \bad ->
+            let
+                one n = entry n (sampleId (n - 1)) (founder origin) [movement n]
+                movement n
+                    | n == bad = Deposit 1 1 0
+                    | n == bad + 1 = Withdrawal 1 1 1
+                    | otherwise = Deposit 1 1 2
+            in
+                compareWithSerial (Scenario (founding origin) (map one [1 .. 40]))
     it "NFR-EYR-011 draws forks, exclusions and conflicts often enough to test with" $
         checkCoverage $
             forAllShrink histories smaller \s ->

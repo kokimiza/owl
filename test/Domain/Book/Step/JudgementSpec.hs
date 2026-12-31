@@ -8,6 +8,7 @@ import Test.Hspec
 
 import Data.Map.Strict qualified as Map
 
+import Domain.Authority.Speaker (Speaker (SaidToBe))
 import Domain.Book
 import Domain.Book.Account (Side (..))
 import Domain.Book.Step
@@ -53,6 +54,15 @@ spec = describe "step for judgements" $ do
         confirm n entry = WriteDecision (Decision.ConfirmDecision (mkId n) (Just (target entry False)))
         record n content entry = WriteDecision (Decision.RecordDecision (mkId n) content entry)
 
+    it "predicts exactly the serial state of a purchase, including writers, order and redactable slots" do
+        let
+            at = Standpoint (1 :: Int) (const False) (SaidToBe "owner") checkedNow (bookkeeping 1 start) (mkId 1)
+            slots = [(0, 0, "description")]
+            events = on start [recordFact 50, record 60 posting (Just (target 70 True))]
+        accepted <- expectRight "a purchase" (stepWithRedactableSlots slots at events start)
+        predictPosting slots at events start `shouldBe` Just accepted
+        predictPosting slots at (take 1 events) start `shouldBe` Nothing
+        predictPosting slots at (on start [adopt (day 2027 2 1)]) start `shouldBe` Nothing
     describe "方針の採用と判断" $ do
         proposed <- runIO (expectRight "a proposal" (put base (2, [1], on base [propose 60 posting])))
         drafted <-
