@@ -40,7 +40,7 @@ spec = describe "利用者の招待（6.25.8）" do
 
     it "AU9 復旧後に開き直すと、未使用だった招待も無効と表示する" $
         withApprovalBook \given -> do
-            _ <- invitingBob given
+            (_, secret, invitation, bob) <- invitingBob given
             keys <- memoryKeyStore
             let
                 owner = declaredUser "owner"
@@ -49,6 +49,10 @@ spec = describe "利用者の招待（6.25.8）" do
             _ <- recoverOwnership opened (approvalCode given) Nothing >>= accepted
             reopened <- openBook keys otherPeer owner (approvalRoot given) >>= accepted
             stateOf reopened `shouldReturn` [("Bob", InvitationInactive)]
+            joinWith given reopened secret invitation bob
+                >>= (`shouldSatisfy` either (const True) (const False)) . fmap (const ())
+            checked <- openBook keys otherPeer owner (approvalRoot given) >>= accepted
+            (openedTxHistory checked == openedTxHistory reopened) `shouldBe` True
 
     it "AU9 登録と招待は、一つの記録になる" $
         withApprovalBook \given -> do
