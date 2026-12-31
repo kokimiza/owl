@@ -2,17 +2,20 @@
 module Eyrie.Open
     ( openRecord
     , openRecordTo
+    , openChoosing
+    , SelectionFailure (..)
     , assembled
     , OpenFailure (..)
     )
 where
 
-import Control.Monad ((<$!>))
+import Control.Monad (unless, (<$!>))
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT (..), runExceptT, throwE, withExceptT)
 import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
 import Data.Map.Strict (Map)
 import Data.Maybe (fromMaybe)
+import Data.Set (Set)
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
@@ -53,13 +56,56 @@ openRecordTo
     -> Custody
     -> Store
     -> IO (Either OpenFailure (Done (Record s permission event state violation)))
-openRecordTo depth app keys at = runExceptT do
+openRecordTo depth app keys at =
+    either (Left . failed) Right <$> openChoosing depth app keys at (const (pure (Right Map.empty)))
+    where
+        failed (SelectionOpenFailed _ failure) = failure
+        failed _ = CallbackThrew
+
+
+data SelectionFailure err
+    = SelectionOpenFailed [Warning] OpenFailure
+    | SelectionReadFailed [Warning] err
+    | OutsideCandidates [Warning] (Map Principal CommitId)
+    | AlreadySelected
+    deriving stock (Eq, Show)
+
+
+-- | 一度だけ読み取った記録を、選択を反映して再評価する。保守は最終結果に対してだけ行う。
+openChoosing
+    :: (Eq violation, Ord permission)
+    => Depth
+    -> Application permission event state violation
+    -> Custody
+    -> Store
+    -> (Map Principal (Set CommitId) -> IO (Either err (Map Principal CommitId)))
+    -> IO (Either (SelectionFailure err) (Done (Record s permission event state violation)))
+openChoosing depth app keys at choose = runExceptT do
     ring <- lift (keyRing app keys)
     onDevice <- if depth == Whole then pure (Right Nothing) else lift (findDeviceKey keys)
-    read' <- survey app ring at depth (either (const Nothing) id onDevice)
-    Done record' copyWarnings <- ExceptT (assembled app keys at depth read' Map.empty)
-    Done opened warned <- lift (finish read' record')
-    pure (Done opened ([CopiesUnused failure | Left failure <- [onDevice]] <> copyWarnings <> warned))
+    read' <-
+        withExceptT (SelectionOpenFailed []) (survey app ring at depth (either (const Nothing) id onDevice))
+    let
+        notices = [CopiesUnused failure | Left failure <- [onDevice]]
+        assembleWith warnings' definition =
+            withExceptT
+                (SelectionOpenFailed warnings')
+                (ExceptT (assembled definition keys at depth read' Map.empty))
+    Done initial firstWarnings <- assembleWith notices app
+    let
+        before = notices <> firstWarnings
+        candidates = Judge.contested (calculated initial)
+    choices <- withExceptT (SelectionReadFailed before) (ExceptT (choose candidates))
+    let
+        outside =
+            Map.filterWithKey (\who id' -> maybe True (Set.notMember id') (Map.lookup who candidates)) choices
+    unless (Map.null outside) (throwE (OutsideCandidates before outside))
+    Done selected more <-
+        if Map.null choices
+            then pure (Done initial [])
+            else assembleWith before app {ruling = (ruling app) {Judge.chosen = choices}}
+    Done opened warned <- lift (finish read' selected)
+    pure (Done opened (before <> more <> warned))
 
 
 -- | 途中で止まった作業の続き。できなくても、開いた結果は返す。

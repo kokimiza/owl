@@ -5,6 +5,7 @@ module Support.TypeWalk
     ( Sample (..)
     , Shape (..)
     , shapeKeys
+    , fieldsLeadingTo
     , reachableShapes
     , variants
     )
@@ -131,6 +132,34 @@ variants depth
 -}
 reachableShapes :: [Sample] -> IO ([Shape], [String])
 reachableShapes samples = do
+    (found, missed) <- walkShapes False samples
+    pure (map snd found, missed)
+
+
+{- | 指定型に到達できる欄を、容器の中も含めて型のグラフから逆向きに集める。
+再帰型も各型を一度だけ訪れ、同じ型の欄が増えた場合も位置で区別する。
+-}
+fieldsLeadingTo :: TypeRep -> Sample -> IO ([(String, Int)], [String])
+fieldsLeadingTo target sample = do
+    (found, missed) <- walkShapes True [sample]
+    let
+        edges =
+            [ (t, shapeConstructor s, n, u)
+            | (t, s) <- found
+            , t /= target
+            , (n, u) <- zip [1 ..] (shapeArguments s)
+            ]
+        reach known =
+            let
+                larger = Set.union known (Set.fromList [t | (t, _, _, u) <- edges, Set.member u known])
+            in
+                if larger == known then known else reach larger
+        ancestors = reach (Set.singleton target)
+    pure ([(name, n) | (_, name, n, u) <- edges, Set.member u ancestors], missed)
+
+
+walkShapes :: Bool -> [Sample] -> IO ([(TypeRep, Shape)], [String])
+walkShapes includeContainers samples = do
     found <- newIORef []
     seen <- newIORef Set.empty
     unwalked <- newIORef []
@@ -144,9 +173,9 @@ reachableShapes samples = do
                 name = dataTypeName dataType
                 record :: Data v => Constr -> v -> IO ()
                 record c value =
-                    if isStructural (map showConstr constrs)
+                    if not includeContainers && isStructural (map showConstr constrs)
                         then pure ()
-                        else modifyIORef' found (Shape name (showConstr c) (constrFields c) (gmapQ typeOf value) :)
+                        else modifyIORef' found ((t, Shape name (showConstr c) (constrFields c) (gmapQ typeOf value)) :)
             visited <- Set.member t <$> readIORef seen
             if visited || Set.member t leafTypes || not (isAlgType dataType)
                 then pure ()

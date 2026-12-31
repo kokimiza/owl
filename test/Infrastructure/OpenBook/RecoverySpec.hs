@@ -39,7 +39,7 @@ spec = describe "復旧と鍵の更新（6.25.8・9.8.4・9.8.5）" do
                     (approvalCode given)
                     (Just (reset opened given))
                     >>= accepted
-            recoveredKeysPending recovered `shouldBe` Nothing
+            recoveredNextCode recovered `shouldNotBe` approvalCode given
             after <- openBook keys otherPeer (declaredUser "owner") (approvalRoot given) >>= accepted
             credentials <- activeOf after (approvalOwner given)
             map credentialId credentials `shouldBe` [newId]
@@ -61,8 +61,16 @@ spec = describe "復旧と鍵の更新（6.25.8・9.8.4・9.8.5）" do
             keys <- memoryKeyStore
             opened <- recovering keys given >>= accepted
             recovered <- recoverOwnership opened (approvalCode given) Nothing >>= accepted
-            recoveredKeysPending recovered `shouldBe` Nothing
-            recoveredNextCode recovered `shouldSatisfy` maybe False (const True)
+            recoveredNextCode recovered `shouldNotBe` approvalCode given
+            fresh <- memoryKeyStore
+            _ <-
+                openForRecovery
+                    fresh
+                    otherPeer
+                    (declaredUser "owner")
+                    (approvalRoot given)
+                    (recoveredNextCode recovered)
+                    >>= accepted
             after <- openBook keys otherPeer (declaredUser "owner") (approvalRoot given) >>= accepted
             membershipDataKeyVersion (bookMembership (openedState after)) `shouldBe` 2
     it "NFR-SEC-016 違う復旧コードでは何も変えない" $

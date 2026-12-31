@@ -26,11 +26,11 @@ import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
-import Eyrie
+import Eyrie hiding (problems)
 import Eyrie.Establish (adoptRecord, createRecord)
 import Eyrie.History (idOf, lineageAt, size)
 import Eyrie.Judge (history)
-import Eyrie.Record (heads)
+import Eyrie.Record (Done (..), heads)
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Memory
 import Eyrie.Testing.Passbook

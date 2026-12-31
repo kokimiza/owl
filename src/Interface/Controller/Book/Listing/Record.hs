@@ -15,6 +15,7 @@ import Data.Text (Text)
 import Data.Time.Calendar (Day)
 
 import Application.Port.Resolve.Reference
+import Application.Port.Resolve.Reference.Node (resolveNodeRef)
 import Domain.Book
 import Domain.Book.ObservationMatch (findMatchCandidates)
 import Domain.Shared.Ref (EntityRef (..))

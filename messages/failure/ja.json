@@ -35,6 +35,12 @@
   "IntegrityFailed": {
     "text": "帳簿が完全性の検査に通らないため、照会だけができ、変更はできません：{names}"
   },
+  "RecordKeyMissing": {
+    "$params": {
+      "name": "Text"
+    },
+    "text": "この端末に記録の鍵がありません（E-CRY-002）。不足している鍵の名前は {name} です。ほかの端末と同期してから、もう一度開いてください。"
+  },
   "KeyMissing": {
     "$params": {
       "path": "Text"

@@ -17,7 +17,7 @@ import Data.Either (isRight)
 import Data.Maybe (mapMaybe)
 import Data.Time.Clock (getCurrentTime)
 import Data.UUID.Types (UUID)
-import Eyrie (localStore, mergeHeads, position, result)
+import Eyrie (localStore, mergeHeads, position)
 import System.Directory (doesDirectoryExist)
 
 import Data.ByteString.Lazy qualified as LBS
@@ -36,7 +36,7 @@ import Infrastructure.IdGen (generateId, newIdSupply)
 import Infrastructure.Lineage.Attesting (registered)
 import Infrastructure.Lineage.Chronicle (Chronicle (..))
 import Infrastructure.Lineage.Exchange (settling)
-import Infrastructure.Lineage.Trouble (Notice, OpenLineage (..), noticesOf)
+import Infrastructure.Lineage.Trouble (Notice, OpenLineage (..), noticesOf, openedBook)
 import Infrastructure.Membership (signingEpoch)
 import Infrastructure.OpenBook.Session.Lineage (deskFor, lineageIn, recordFolder)
 import Infrastructure.Store.Identity (loadIdentity)
@@ -100,7 +100,7 @@ mergeRecord keys root peer =
                                             settling
                                                 (deskFor keys peer book)
                                                 (localStore (recordFolder root))
-                                                (OpenLineage (result merged) [])
+                                                (openedBook merged)
                                         pure (Right (Nothing, noticesOf settled))
                                     _ -> pure (Right (Nothing, []))
 

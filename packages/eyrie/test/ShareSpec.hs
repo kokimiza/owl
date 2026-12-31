@@ -15,13 +15,15 @@ import Eyrie
 import Eyrie.Establish (createRecord)
 import Eyrie.Format.Commit (largest)
 import Eyrie.Format.Message (Parcel (..), readParcel, renderParcel)
-import Eyrie.Record (heads)
+import Eyrie.Record (Done (..), heads)
 import Eyrie.Store
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
 import Passbooks
 import Sharing
+
+import Eyrie.Sync qualified as Sync
 
 
 spec :: Spec
@@ -276,8 +278,19 @@ spec = describe "端末の間で渡す" do
             (_, later) <- onDisk base \store -> do
                 r <- opening store
                 for_ sent \parcel -> do
-                    got <- receiveParcel r (theFounder r) (const False) parcel >>= outcome
-                    unwelcome got `shouldBe` 1
+                    got <- receiveParcel r (theFounder r) (const False) parcel >>= either (fail . show) pure
+                    unchanged <- Sync.afterDelivery got Sync.NoKeysAdded
+                    completed unchanged \ws delivery -> do
+                        ws `shouldBe` warnings got
+                        case delivery of
+                            Sync.ReceivedOnly received -> unwelcome received `shouldBe` 1
+                            _ -> expectationFailure "鍵が増えていないのに再検査した"
+                    checked <- Sync.afterDelivery got Sync.KeysAdded
+                    completed checked \_ delivery -> case delivery of
+                        Sync.Rechecked received again -> do
+                            unwelcome received `shouldBe` 1
+                            added again `shouldBe` Set.empty
+                        _ -> expectationFailure "鍵の取込み後に再検査できなかった"
             filesIn Attached later `shouldBe` []
 
     describe "証言" do

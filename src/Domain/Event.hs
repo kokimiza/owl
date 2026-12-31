@@ -60,6 +60,14 @@ import Domain.Tax (TaxEvent)
 import Domain.TaxReturn (TaxReturnEvent)
 import Domain.Taxpayer (TaxpayerEvent)
 
+import Domain.Assessment qualified as Assessment
+import Domain.Decision qualified as Decision
+import Domain.Evidence qualified as Evidence
+import Domain.Ingestion qualified as Ingestion
+import Domain.Preservation qualified as Preservation
+import Domain.Reconciliation qualified as Reconciliation
+import Domain.Storage qualified as Storage
+
 
 data DomainEvent
     = AccountEvent AccountEvent
@@ -158,10 +166,23 @@ isBookWide = \case
 
 -- | 本文に書いてある主体（判断した人・確かめた人・取得した人など）を、欄によらずすべて。
 actorsIn :: DomainEvent -> [Actor]
-actorsIn = go
-    where
-        go :: Data a => a -> [Actor]
-        go x
-            | Just actor <- cast x = [actor]
-            | typeOf x == typeRep (Proxy :: Proxy Text) = []
-            | otherwise = concat (gmapQ go x)
+actorsIn = \case
+    EvidenceEvent (Evidence.EvidenceAcquired e) ->
+        [Evidence.acquiredBy (Evidence.artifactAcquisition (Evidence.originalArtifact e))]
+    AssessmentEvent (Assessment.AssessmentProposed a) -> [Assessment.assessmentActor a]
+    DecisionEvent (Decision.DecisionProposed d) -> [Decision.inputActor (Decision.decisionInput d)]
+    IngestionEvent (Ingestion.ObservationIdentified _ _ actor _) -> [actor]
+    IngestionEvent (Ingestion.StatementImported _ observations) ->
+        [ actor
+        | observation <- observations
+        , Ingestion.Identified _ actor _ <- [Ingestion.observationResolution observation]
+        ]
+    ReconciliationEvent (Reconciliation.ReconciliationConfirmed _ actor _) -> [actor]
+    ReconciliationEvent (Reconciliation.ReconciliationStarted r) -> case Reconciliation.reconciliationStatus r of
+        Reconciliation.ReconciliationConfirmedStatus actor _ -> [actor]
+        Reconciliation.ReconciliationSupersededStatus _ actor _ -> [actor]
+        _ -> []
+    PreservationEvent (Preservation.PreservationRecorded r) -> [Preservation.recordPerformedBy r]
+    StorageEvent (Storage.EvidenceVerified v) -> [Storage.verifiedBy v]
+    -- 主体に到達する全経路は AttributionSpec で型から列挙して照合する。
+    _ -> []

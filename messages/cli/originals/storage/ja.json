@@ -1,4 +1,10 @@
 {
+  "singleLocation": {
+    "text": "帳簿全体で所在の記録が1か所だけの原本は {count} 件です。owl storage locate EVD で所在を確認し、別の安全な保存先に手動で複製してください。owl storage add local DIR で保存先を登録し、owl storage scan --storage ID --disk DIR で複製の所在を記録します。所在の数だけでは法定保存の要件を満たすか判断できません。",
+    "$params": {
+      "count": "Int"
+    }
+  },
   "noLocation": {
     "text": "対象の原本に有効な所在がありません。"
   },

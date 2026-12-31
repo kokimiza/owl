@@ -1,5 +1,6 @@
 module Haraglide.JsonSpec (spec) where
 
+import Data.Char (intToDigit)
 import Test.Hspec
 import Test.QuickCheck
 
@@ -103,4 +104,4 @@ showHex' n = go n ""
     where
         go 0 acc = acc
         go m acc = go (m `div` 16) (digit (m `mod` 16) : acc)
-        digit d = "0123456789abcdef" !! d
+        digit = intToDigit

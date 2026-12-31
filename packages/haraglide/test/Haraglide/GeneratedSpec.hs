@@ -1,6 +1,5 @@
 module Haraglide.GeneratedSpec (spec) where
 
-import Data.Maybe (fromJust)
 import Test.Hspec
 import Test.QuickCheck
 
@@ -21,6 +20,10 @@ import Messages.App qualified as App
 import Messages.Dispatch qualified as Dispatch
 import Messages.En qualified as En
 import Messages.Ja qualified as Ja
+
+
+fixture :: Maybe a -> a
+fixture = maybe (error "Invalid catalog fixture") id
 
 
 spec :: Spec
@@ -61,34 +64,34 @@ spec = do
             App.title `shouldBe` "ハラグライド"
     describe "generated dispatcher (FR-006)" do
         it "dispatches on the explicit locale value" do
-            Dispatch.greeting (fromJust (mkLocale "ja")) "yu"
+            Dispatch.greeting (fixture (mkLocale "ja")) "yu"
                 `shouldBe` "こんにちは、yuさん！"
-            Dispatch.greeting (fromJust (mkLocale "en")) "yu"
+            Dispatch.greeting (fixture (mkLocale "en")) "yu"
                 `shouldBe` "Hello, yu!"
         it "returns base-locale text for unknown locales (Q-09)" do
-            Dispatch.greeting (fromJust (mkLocale "fr")) "yu"
+            Dispatch.greeting (fixture (mkLocale "fr")) "yu"
                 `shouldBe` "Hello, yu!"
     describe "dynamic catalog access (FR-036)" do
         it "looks messages up by key with named parameters" do
             lookupMessage
                 En.catalog
-                (fromJust (mkMessageKey "greeting"))
+                (fixture (mkMessageKey "greeting"))
                 [("name", "yu")]
                 `shouldBe` Just "Hello, yu!"
         it "returns Nothing for unknown keys and missing parameters" do
-            lookupMessage En.catalog (fromJust (mkMessageKey "nope")) []
+            lookupMessage En.catalog (fixture (mkMessageKey "nope")) []
                 `shouldBe` Nothing
-            lookupMessage En.catalog (fromJust (mkMessageKey "greeting")) []
+            lookupMessage En.catalog (fixture (mkMessageKey "greeting")) []
                 `shouldBe` Nothing
         it "handles plural messages dynamically" do
             lookupMessage
                 En.catalog
-                (fromJust (mkMessageKey "inbox"))
+                (fixture (mkMessageKey "inbox"))
                 [("count", "1")]
                 `shouldBe` Just "1 message"
             lookupMessage
                 En.catalog
-                (fromJust (mkMessageKey "inbox"))
+                (fixture (mkMessageKey "inbox"))
                 [("count", "many")]
                 `shouldBe` Nothing
 
@@ -118,13 +121,13 @@ spec = do
             En.params 3 `shouldBe` "3 things"
             lookupMessage
                 En.catalog
-                (fromJust (mkMessageKey "params"))
+                (fixture (mkMessageKey "params"))
                 [("n", "3")]
                 `shouldBe` Just "3 things"
         it "dispatches a message whose parameter is named locale" do
-            Dispatch.helloLocale (fromJust (mkLocale "ja")) "yu"
+            Dispatch.helloLocale (fixture (mkLocale "ja")) "yu"
                 `shouldBe` "yuさん"
-            Dispatch.helloLocale (fromJust (mkLocale "fr")) "yu"
+            Dispatch.helloLocale (fixture (mkLocale "fr")) "yu"
                 `shouldBe` "Hello yu"
         it "does not emit translator comments into generated values" do
             En.greeting "yu" `shouldSatisfy` (not . Data.Text.isInfixOf "home screen")
@@ -132,7 +135,7 @@ spec = do
                 `shouldSatisfy` (not . Data.List.isInfixOf "display name")
             lookupMessage
                 En.catalog
-                (fromJust (mkMessageKey "greeting"))
+                (fixture (mkMessageKey "greeting"))
                 [("name", "yu")]
                 `shouldBe` Just "Hello, yu!"
 

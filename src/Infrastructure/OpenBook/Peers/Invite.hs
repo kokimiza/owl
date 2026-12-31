@@ -91,11 +91,13 @@ inviteAndWait exe session0 listen address role recovery showCode approve = do
 type Rotation = Maybe (RecoveryCode, IORef (Maybe RecoveryCode))
 
 
--- | 招待を記録し（PeerInvited）、招待コードを作る。組織がなければ先に作る。
+-- | 招待を記録し（PeerInvited）、招待コードを作る。
 issueInvite
     :: OpenBook -> Text -> MemberRole -> IO (Either PeerError (OpenBook, PairTerms, InviteCode))
-issueInvite session0 address role = runExceptT do
-    session <- ExceptT (ensureOrganization session0)
+issueInvite session address role = runExceptT do
+    case openedLineage session of
+        Nothing -> throwError PeerNoBook
+        Just _ -> pure ()
     (book, org) <- case (openedRepository session, membershipOrganization (membershipOf session)) of
         (Just book, Just org) -> pure (book, org)
         _ -> throwError PeerNoOrganization
@@ -220,7 +222,7 @@ verifyJoiner rotation sessionRef pendingRef done terms approve exporter claimed 
 {- | 検証と承認を終え、まだ何も書いていない参加（9.10.3）。
 
 招待した端末は、参加の要求の検証（HMAC・署名鍵を持つことの署名）と指紋の承認を終えても、まだ書き込まない。
-PeerAdded の Tx・KeyEnvelope・ピンは手元に用意するだけで、参加した端末が招待した端末の証明と構成員の一覧を
+PeerAdded の記録・記録の鍵の封筒・ピンは手元に用意するだけで、参加した端末が招待した端末の証明と構成員の一覧を
 確かめ、鍵で複製を開いて参加を確定したと知らせてから 'commitJoin' で書く（参加する端末と同じ形：検証を副作用の前に置く）。
 参加する端末へ渡す値（'pendingResponse'）は、署名した構成員の一覧と包装した鍵。
 -}
@@ -230,12 +232,10 @@ data PendingJoin = PendingJoin {
     }
 
 
-{- | 用意した参加を書き込む：ピン（鍵の置き場）→ PeerAdded の Tx → KeyEnvelope の順。
+{- | 用意した参加を書き込む：ピン（鍵の置き場）→ PeerAdded の記録の順。
 
 途中で止まったときに残るもの：ピンだけが書けて Tx が書けなければ、帳簿に登録のない端末の署名公開鍵が残るが、
 構成員でない端末の記録は帳簿の Membership で拒むので受け入れない。同じ鍵で招待からやり直せば同じ値を書き直す。
-Tx の後で KeyEnvelope が書けなければ、参加した端末は鍵を既に受け取っており、正本の KeyEnvelope は
-鍵の配布（'distributeEnvelopes'）で書き直せる。
 -}
 commitJoin :: PendingJoin -> IO (Either PeerError OpenBook)
 commitJoin = pendingCommit
@@ -295,7 +295,7 @@ admitWith rotation session terms approve exporter claimed proof = runExceptT do
             Just (code, next) -> do
                 (prepared, replacement) <- ExceptT (prepareRecovery session code noPasskey register)
                 pure (prepared, writeIORef next (Just replacement))
-    (pins, envelopes, response) <-
+    (pins, response) <-
         withExceptT
             (\e -> (ResponseUnprepared, Just e))
             ( ExceptT
@@ -314,7 +314,6 @@ admitWith rotation session terms approve exporter claimed proof = runExceptT do
                 ExceptT (either (const (Left PeerKeyUnavailable)) Right <$> pins)
                 (saved, _) <- ExceptT (either (Left . PeerFailure) Right <$> saveCommitted session committed)
                 liftIO rotated
-                liftIO (writeKeyEnvelopes (openedRoot session) envelopes)
                 pure saved
             }
     where

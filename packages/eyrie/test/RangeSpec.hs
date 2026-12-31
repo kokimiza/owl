@@ -62,13 +62,18 @@ spec = describe "本文を読み直す" do
         let
             merges = Set.fromList [CommitRef (identity f) | f <- map judgedFootprint whole, Merge _ <- [lineage f]]
         length merges `shouldBe` 1
-        later <- telling r (wholeRange r) {notIn = merges}
+        later <- telling r (excluding merges (wholeRange r))
         deposited later `shouldBe` Set.fromList [3]
-        earlier <- telling r (wholeRange r) {upTo = merges}
+        earlier <- telling r (rangeFrom merges)
         deposited earlier `shouldBe` Set.fromList [100, 1, 2]
         byDeputy <-
-            telling r (wholeRange r) {picking = \f -> fmap author (signedBy (lineage f)) == Just (theDeputy r)}
+            telling r (matching (\f -> fmap author (signedBy (lineage f)) == Just (theDeputy r)) (wholeRange r))
         deposited byDeputy `shouldBe` Set.fromList [2]
+
+        none <- telling r (matching (const True) (matching (const False) (wholeRange r)))
+        length none `shouldBe` 0
+        remaining <- telling r (excluding Set.empty (excluding merges (wholeRange r)))
+        deposited remaining `shouldBe` Set.fromList [3]
 
     it "その先端から知っているコミットだけを、祖先とみなす" do
         r <- forked
@@ -76,7 +81,7 @@ spec = describe "本文を読み直す" do
         let
             everything = map (identity . judgedFootprint) whole
         for_ everything \top -> do
-            below <- telling r (wholeRange r) {upTo = Set.singleton (CommitRef top)}
+            below <- telling r (rangeFrom (Set.singleton (CommitRef top)))
             filter (precedes r (CommitRef top)) everything `shouldBe` map (identity . judgedFootprint) below
         other <- fst <$> onDisk emptyDisk founded
         filter (precedes r (CommitRef (rootOf r))) [rootOf other] `shouldBe` []
@@ -87,7 +92,7 @@ spec = describe "本文を読み直す" do
         result' <-
             foldCommits
                 r
-                (wholeRange r) {upTo = Set.singleton (CommitRef (rootOf other))}
+                (rangeFrom (Set.singleton (CommitRef (rootOf other))))
                 (\n _ -> n + 1)
                 (0 :: Int)
         result' `shouldBe` Left (Gone (rootOf other))

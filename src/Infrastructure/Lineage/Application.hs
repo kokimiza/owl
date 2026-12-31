@@ -28,6 +28,7 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.UUID.Types qualified as UUID
 import Eyrie qualified
+import Eyrie.Definition qualified as Definition
 
 import Domain.Actor.Registry (OrganizationId)
 import Domain.Authority (Standing (..))
@@ -74,24 +75,24 @@ type BookApplication = Application Grant Spoken (Judged CommitId) Objection
 -}
 bookApplication :: BookId -> OrganizationId -> Map Principal CommitId -> BookApplication
 bookApplication book org chosen' =
-    Application {
-        ruling =
-            Rules {
+    Definition.withCodec fastSpoken $
+        Definition.application
+            ( Rules {
                 powers = endorsedBy permitted (ruledBy permitted)
                 , chosen = chosen'
                 , rule = Eyrie.Predictable nothingJudged judged predicted
                 }
-        , decodeEvent = either (const Nothing) Just . fromSpoken
-        , controlOf = controlIn
-        , reliesOn = relied
-        , erases = erasedBy
-        , checkSignature = \case
-            Carrying carried -> checkedAgainst org carried
-            -- 登録していない主体の署名は、確かめようがない
-            _ -> \_ _ -> Forged
-        , digests = standardDigests
-        , copying = Just fastSpoken
-        }
+            )
+            Definition.Definition {
+                Definition.decodeEvent = either (const Nothing) Just . fromSpoken
+                , Definition.controlOf = controlIn
+                , Definition.reliesOn = relied
+                , Definition.erases = erasedBy
+                , Definition.checkSignature = \case
+                    Carrying carried -> checkedAgainst org carried
+                    -- 登録していない主体の署名は、確かめようがない
+                    _ -> \_ _ -> Forged
+                }
     where
         judged at entry state = do
             (slots, view, events) <- inputs at entry state

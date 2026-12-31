@@ -8,14 +8,18 @@ module Infrastructure.OpenBook.Session.Lineage
     , sandboxRecordFolder
     , deskFor
     , lineageIn
+    , verifiedLineageIn
     , pendingInLineage
+    , missingRecordKeyNames
     , storeErrorOf
     , noticeChecks
     )
 where
 
+import Data.ByteArray.Encoding (Base (Base16), convertToBase)
 import Data.Foldable (toList)
 import Data.List.NonEmpty (nonEmpty)
+import Data.Text (Text)
 import Data.Time.Clock (getCurrentTime)
 import Data.UUID.Types (UUID)
 import Eyrie (Warning (..), localStore)
@@ -25,6 +29,7 @@ import System.FilePath ((</>))
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Eyrie qualified
+import Steady.Utf8 qualified as Utf8
 
 import Domain.Authority.Recorded (Name (DeviceName))
 import Domain.Book (BookId, bookMembership, bookRedactions)
@@ -49,9 +54,11 @@ import Infrastructure.Lineage.Recording
     ( Notice (..)
     , OpenLineage (..)
     , Trouble (..)
+    , lackedKeys
+    , lackedToOpen
     , noticed
     , noticesOf
-    , openLineage
+    , openLineageAt
     , readBook
     , recordErasure
     )
@@ -144,7 +151,23 @@ lineageIn
     -> Bool
     -- ^ 今の保存に帳簿があるか。識別だけの半端な状態と、記録のない旧帳簿を分ける
     -> IO (Either StoreError (Maybe (OpenLineage, Chronicle, [Notice])))
-lineageIn keys peer root storedPresent = do
+lineageIn = lineageAt Eyrie.Compared
+
+
+-- | 検査・バックアップ・復元では端末の写しを読み書きしない。
+verifiedLineageIn
+    :: KeyStore -> UUID -> FilePath -> IO (Either StoreError (Maybe (OpenLineage, Chronicle, [Notice])))
+verifiedLineageIn keys peer root = lineageAt Eyrie.Whole keys peer root False
+
+
+lineageAt
+    :: Eyrie.Depth
+    -> KeyStore
+    -> UUID
+    -> FilePath
+    -> Bool
+    -> IO (Either StoreError (Maybe (OpenLineage, Chronicle, [Notice])))
+lineageAt depth keys peer root storedPresent = do
     identity <- loadIdentity root
     organization <- loadIdentityOrganization root
     present <- doesDirectoryExist (recordFolder root)
@@ -164,7 +187,7 @@ lineageIn keys peer root storedPresent = do
             let
                 desk = deskFor keys peer book
                 store = localStore (recordFolder root)
-            lineage <- openLineage org desk store
+            lineage <- openLineageAt depth org desk store
             case lineage of
                 Left trouble -> pure (Left (storeErrorOf root trouble))
                 Right held ->
@@ -230,7 +253,13 @@ storeErrorOf root = \case
     NoDeviceKey -> KeyAbsent root
     CodeNotSealed _ -> StoreFailed InvalidKeyMaterial
     NotAttached _ -> StoreFailed (ExternalReason "記録の付帯物を読み書きできません")
+    trouble
+        | let
+            keys = lackedToOpen trouble
+        , not (Set.null keys) ->
+            RecordKeysAbsent (keyNames keys)
     NotOpened _ -> Unreadable (recordFolder root) "記録を開けません"
+    IncompleteRecord _ -> Unreadable (recordFolder root) "検証できない記録があります"
     NotRead _ -> Unreadable (recordFolder root) "記録を読めません"
     NotPlanned _ -> StoreFailed (ExternalReason "記録を組み立てられません")
     NotRecorded _ -> Stale [] []
@@ -256,6 +285,8 @@ noticeChecks = map \case
     WitnessContradiction -> WitnessContradictionFound
     DiscardFailed -> DiscardFailedFound
     MergeFailed -> MergeFailedFound
+    RecoveryChoiceUnconfirmed -> RecoveryChoiceUnconfirmedFound
+    RecoveryDiverged -> RecoveryDivergedFound
     StorageNotice warning -> case warning of
         ErasureUnfinished _ -> StorageNoticeFound ErasureUnfinishedNotice 0
         ErasureUnchecked count -> StorageNoticeFound ErasureUncheckedNotice count
@@ -269,3 +300,12 @@ noticeChecks = map \case
         CopiesUnwritten _ -> StorageNoticeFound CopiesUnwrittenNotice 0
         CopiesUnused _ -> StorageNoticeFound CopiesUnusedNotice 0
         Strays strays -> StorageNoticeFound StraysNotice (length strays)
+
+
+-- | 鍵が届いて再判定されたら、待ちが解けた鍵の名前も消える。
+missingRecordKeyNames :: OpenLineage -> [Text]
+missingRecordKeyNames = keyNames . lackedKeys
+
+
+keyNames :: Set.Set Eyrie.KeyName -> [Text]
+keyNames = map (Utf8.decodeUtf8 . convertToBase Base16 . Eyrie.keyNameBytes) . Set.toAscList

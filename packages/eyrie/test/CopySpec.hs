@@ -25,6 +25,7 @@ import Eyrie.Format.Envelope
 import Eyrie.Format.Pack
 import Eyrie.Name
 import Eyrie.Open (openRecord, openRecordTo)
+import Eyrie.Record (Done (..))
 import Eyrie.Store
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
@@ -109,6 +110,19 @@ spec = describe "写し" do
             openedAt r `shouldBe` Whole
             answers r `shouldBe` answers whole
             localFiles later `shouldBe` []
+
+    it "FR-EYR-063 全検査は写しのフォルダを一覧も参照もしない" do
+        (whole, disk) <- copied
+        (opened, later) <- onDisk disk \store -> do
+            let
+                isolated =
+                    store {
+                        list = \folder -> if folder == Local then fail "listed local" else list store folder
+                        , fetch = \path -> if fst (pathWithin path) == Local then fail "read local" else fetch store path
+                        }
+            openRecordTo Whole passbook custodian isolated >>= outcome
+        answers opened `shouldBe` answers whole
+        localFiles later `shouldBe` localFiles disk
 
     it "FR-EYR-063 元のファイルが変わっていれば、照合と全件は見つけ、一覧だけの深さは見つけない" do
         (_, disk) <- copied

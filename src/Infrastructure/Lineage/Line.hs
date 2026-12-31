@@ -16,6 +16,7 @@ import Eyrie hiding (Judged, Refusal, Signed (..), Standpoint (..), Trouble)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Eyrie qualified
+import Eyrie.Access qualified as Access
 
 import Domain.Authority (Subject (..), subjectOf)
 import Domain.Book.Step (Judged (..))
@@ -57,9 +58,9 @@ lineFor peer events claiming r = case (reading (calculated r), Set.toList (posit
         first' <- maybe (throwError InConflict) pure (listToMaybe lines')
         self <- claiming (holding first')
         liftIO (mergeHeads r (principalOf (author self))) >>= \case
-            Right merged -> do
-                line <- lineFor peer events claiming (result merged)
-                pure line {merging = warnings merged <> merging line}
+            Right merged -> completed merged \ws next -> do
+                line <- lineFor peer events claiming next
+                pure line {merging = ws <> merging line}
             Left NoSafeKey
                 -- 復旧は全員を失効させて新しい鍵を作るので、合わせられなくても一方の先に書ける。
                 -- 残す系列は、後で解決で選ぶ
@@ -93,7 +94,7 @@ lineOn r directory top =
     maybe
         (throwError InConflict)
         (\now -> pure (Line r top directory now []))
-        (authorityOf (calculated r) (refersTo top))
+        (Access.authorityAt r top)
 
 
 {- | 使える鍵を作り直す記録を、この先端に書けるなら、その中身。ほかの系列で使い終えた復旧の鍵は、止められないので、その系列の
@@ -125,14 +126,12 @@ ownFirst peer r = map fst . sortOn (\(top, count) -> (Down count, refersTo top))
         counted top = (top,) <$> withExceptT NotRead (ExceptT (foldCommits r (apart top) (\n _ -> n + 1) (0 :: Int)))
         -- ほかの先端にもある記録は、どの先端でも同じ数なので、数えない
         apart top =
-            Range
-                (Set.singleton top)
-                (Set.delete top (position r))
-                (any ((`Set.member` own) . Eyrie.author) . signedBy . lineage)
+            matching (any ((`Set.member` own) . Eyrie.author) . signedBy . lineage) $
+                excluding (Set.delete top (position r)) (rangeFrom (Set.singleton top))
         own =
             Set.fromList
                 [ p
-                | Just now <- map (authorityOf (calculated r) . refersTo) tops
+                | Just now <- map (Access.authorityAt r) tops
                 , (p, enrolment) <- Map.toList (everyEnrolment now)
                 , Just (Device d _) <- [subjectOf (permitted (grants enrolment))]
                 , d == peer

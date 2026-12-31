@@ -58,6 +58,7 @@ import Infrastructure.Store.RecordCopy (recordCopyPath)
 import Infrastructure.Store.Tx
     ( StoredBook (..)
     , StoredTx (..)
+    , appendKnown
     , loadBook
     , loadBookFull
     , pendingErasures
@@ -68,6 +69,8 @@ import Support.Fixtures (expectJust, expectRight, lastOf)
 import Support.PasskeyFixture (makeEvidence, testCredentialId, testPublicKey)
 import Support.Store (memoryKeyStore, otherPeer, testPeer)
 import Support.TempDir (withTempDir)
+
+import Infrastructure.OpenBook.Session.UseCase.Prepare qualified as Prepare
 
 
 secret :: Text
@@ -404,10 +407,21 @@ spec = describe "Infrastructure.OpenBook.Redaction" $ do
                 >>= (`shouldSatisfy` either (const True) (const False))
 
     describe "9.15.3 6.25.2 パスキーの証拠と値の抹消" $ do
+        it "FR-ACT-005 記録がなければ利用者登録を保存しない" $ withStoredBook \f -> do
+            let
+                book = fixtureBook f
+            result <- runUseCase book (\env st -> registerActor env st "Alice" Owner)
+            fmap (const ()) result `shouldBe` Left (NotSaved (MissingIdentity (recordFolder (fixtureRoot f))))
+            reopened <- expectRight "reopen" =<< reopenBook book
+            openedTips reopened `shouldBe` openedTips book
+
         it "proves the form that is saved: the evidence stays valid after the text of the same Tx is erased" $ withStoredBook \f -> do
-            (registered, owner) <-
-                expectRight "an actor"
-                    =<< runUseCase (fixtureBook f) (\env st -> registerActor env st "Alice" Owner)
+            let
+                initial = fixtureBook f
+            registration <-
+                expectRight "a registration"
+                    =<< prepareUseCase initial (\env st -> registerActor env st "Alice" Owner)
+            (registered, owner) <- fixtureWithProofs initial registration
             org <-
                 expectJust "the organization" (membershipOrganization (bookMembership (openedState registered)))
             let
@@ -424,12 +438,12 @@ spec = describe "Infrastructure.OpenBook.Redaction" $ do
                             , committedState = foldl' applyEvent (committedState proven) (committedEvents noted)
                             }
                 ceremony digest _ = Right . pure <$> makeEvidence org digest True
-            (book, _) <-
-                expectRight "a proven Tx"
-                    =<< runProofUseCase
-                        registered {openedActor = User (Registered owner)}
-                        ceremony
-                        together
+            let
+                claimed = registered {openedActor = User (Registered owner)}
+            provenTx <- expectRight "a proven Tx" =<< prepareConfirmed claimed Nothing ceremony together
+            fmap (fmap (const ())) (saveCommitted claimed provenTx)
+                `shouldReturn` Left (NotSaved (MissingIdentity (recordFolder (fixtureRoot f))))
+            (book, _) <- fixtureWithProofs claimed provenTx
             stored <- expectRight "a full replay" =<< loadBookFull (fixtureKeys f) (fixtureRoot f) testPeer
             tx <- lastOf "the tip" (openedTips book)
             strip f (fixtureRoot f) stored tx [0]
@@ -502,3 +516,22 @@ spec = describe "Infrastructure.OpenBook.Redaction" $ do
                         =<< receiveObject (fixtureKeys f) (fixtureCopy f) testPeer otherPeer (stxObject object) bytes
                 )
                 txs
+
+
+-- | 抹消試験用に、準備したソルトと証明のまま保存オブジェクトを置く。
+fixtureWithProofs :: OpenBook -> Prepared r -> IO (OpenBook, r)
+fixtureWithProofs book (Prepare.Prepared seed c _) = do
+    _ <-
+        expectRight "fixture data"
+            =<< appendKnown
+                (openedKeys book)
+                seed
+                (openedRoot book)
+                (openedPeer book)
+                (openedStored book)
+                (openedTips book)
+                (committedTx c)
+                (NE.toList (committedEvents c))
+                (committedCredentialProofs c)
+    opened <- expectRight "fixture book" =<< reopenBook book
+    pure (opened, committedResponse c)

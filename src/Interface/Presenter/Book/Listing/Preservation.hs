@@ -16,10 +16,11 @@ import Application.Port.Resolve.Reference
 import Domain.Book
 import Domain.LegalRule
 import Interface.Catalog.Cli.Listing
-import Interface.Catalog.Cli.Originals (availabilityText, complianceText)
+import Interface.Catalog.Cli.Originals (availabilityText, complianceText, erasureProgressText)
 import Interface.Catalog.Language (Language)
 import Interface.Presenter.Book.Listing.Common
 import Interface.Presenter.Book.Listing.LegalRule
+import Query.OriginalPlacesView (originalErasureProgress)
 import Query.PreservationView
 
 import Domain.Preservation qualified as P
@@ -53,6 +54,9 @@ presentPreservation lang state rows =
 presentPreservationDetail :: Language -> BookState -> PreservationRow -> [Text]
 presentPreservationDetail lang state row =
     presentPreservation lang state [row]
+        <> [ erasureProgressText lang progress
+           | Just progress <- [originalErasureProgress (rowEvidence row) state]
+           ]
         <> case rowLatest row of
             Nothing -> []
             Just a -> preservationText lang RequirementsHeading : map finding (P.complianceFindings a)

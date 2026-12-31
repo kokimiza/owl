@@ -1,4 +1,20 @@
--- | eyrie の公開 API（設計書 7 章）。純粋な計算と入出力を分け、失敗を型で返す。
+{- | 記録を開き、採用された状態を読む。規則は "Eyrie.Definition" で定義する。
+
+@
+withRecord Compared (bindRecord ledger keys store) \opened ->
+    completed opened \ws record -> do
+        reportWarnings ws
+        case problems record of
+            p : ps -> reportIncomplete (p : ps)
+            [] -> case current record of
+                Agreed _ state -> display state
+                Conflicted conflict -> explain conflict
+@
+
+開けなければ 'Left' に理由が入る。開けても読めない記録がある場合は 'problems' で調べる。
+追記には 'position' から選んだ親と、著者、署名者、"Eyrie.Definition" で作った内容を渡す。
+成功したら 'completed' で警告を受け取り、新しい記録で続ける。
+-}
 module Eyrie
     ( -- * 値
       Document (..)
@@ -88,7 +104,7 @@ module Eyrie
     , ValueRef (..)
     , valueRefDocument
     , readValueRef
-    , Draft (..)
+    , Draft
     , Custody (..)
     , KeyFailure (..)
     , DeviceKey
@@ -108,7 +124,12 @@ module Eyrie
 
       -- * 記録を開く、書く
     , Record
+    , Binding
+    , bindRecord
+    , Founder (..)
     , withRecord
+    , withRecordChoosing
+    , SelectionFailure (..)
     , withNewRecord
     , Depth (..)
     , openedAt
@@ -120,9 +141,12 @@ module Eyrie
     , Choice (..)
     , AppendFailure (..)
     , Unwritable (..)
-    , Done (..)
+    , completed
+    , Done
     , Warning (..)
     , rootOf
+    , current
+    , problems
     , calculated
     , position
     , CommitRef
@@ -132,7 +156,12 @@ module Eyrie
     , foldCommits
     , foldWithValues
     , precedes
-    , Range (..)
+    , Range
+    , rangeFrom
+    , ancestorsOf
+    , excluding
+    , matching
+    , rangeTips
     , wholeRange
     , Judged (..)
     , Misread (..)
@@ -244,7 +273,7 @@ import Eyrie.Judge.Authority
 import Eyrie.Judge.Judgement
 import Eyrie.Name
 import Eyrie.Offer
-import Eyrie.Open (OpenFailure (..))
+import Eyrie.Open (OpenFailure (..), SelectionFailure (..))
 import Eyrie.Pack
 import Eyrie.Range
 import Eyrie.Record
@@ -263,3 +292,18 @@ import Eyrie.Weigh
 -- | 新しい記録の名前。推測できない乱数で作る。
 newRecordName :: IO RecordName
 newRecordName = fresh 16 recordName
+
+
+-- | 採用された先端を合わせた状態。競合していれば分岐ごとの状態を返す。
+current :: Record s permission event state violation -> Reading state violation
+current = reading . calculated
+
+
+-- | 状態が一つに決まっても、読めなかった記録がないか別に確認する。
+problems :: Record s permission event state violation -> [Trouble]
+problems = troubles
+
+
+-- | 成功した操作の警告と結果を一緒に受け取る。
+completed :: Done a -> ([Warning] -> a -> b) -> b
+completed (Done value notices) use = use notices value

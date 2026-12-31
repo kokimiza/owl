@@ -25,6 +25,7 @@ import System.Directory
     , doesFileExist
     , listDirectory
     , removeDirectory
+    , removeDirectoryRecursive
     , removeFile
     )
 import System.FilePath (dropTrailingPathSeparator, makeRelative, takeDirectory, (</>))
@@ -41,7 +42,7 @@ import Infrastructure.Backup.Verify
 import Infrastructure.Crypto.KeyStore (KeySlot (DataKey, SigningKey), KeyStore, readKey)
 import Infrastructure.Crypto.ObjectFailure (describeFailure)
 import Infrastructure.Lineage.Chronicle (Chronicle (..))
-import Infrastructure.OpenBook.Session.Lineage (lineageIn)
+import Infrastructure.OpenBook.Session.Lineage (verifiedLineageIn)
 import Infrastructure.Store.Identity (identityFile)
 import Infrastructure.Store.Layout
     ( StoreReason (..)
@@ -92,6 +93,16 @@ restoreBook keys backup dir peer = guardedIO $ runExceptT do
         _ <- ExceptT (verifyBackup backup)
         liftIO (copyTree backup temporary)
         (objects, catalogBody, catalog, sealed) <- verifyCopy
+        -- 旧目録が写しを含む場合も、全ファイルを照合した後、開く前に除く。
+        when (catalogFormat catalog >= 3) $ liftIO do
+            let
+                record = temporary </> "record"
+            names <- listDirectory record
+            for_ (filter (`notElem` recordParts) names) \name -> do
+                let
+                    path = record </> name
+                directory <- doesDirectoryExist path
+                if directory then removeDirectoryRecursive path else removeFile path
         holds <- holdsKeys catalog
         -- 鍵の有無で変わるのは、中身の検証と結果だけ。確定は共通
         restored <-
@@ -182,7 +193,7 @@ restoreBook keys backup dir peer = guardedIO $ runExceptT do
         -- 記録のある帳簿：記録を開いて読み、要約の署名を作った端末の公開鍵で確かめ、末端と件数を比べる
         verifyRecord :: Value -> Catalog -> BS.ByteString -> ExceptT BackupError IO RestoreReport
         verifyRecord catalogBody catalog sealed = do
-            opened <- liftIO (lineageIn keys peer temporary False)
+            opened <- liftIO (verifiedLineageIn keys peer temporary)
             chronicle <- case opened of
                 Left e -> throwError (RestoredUnreadable e)
                 Right Nothing -> throwError (RestoredUnreadable (detailStore temporary))

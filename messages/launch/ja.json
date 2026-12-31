@@ -21,5 +21,6 @@
   "formsHeading": { "text": "書き方：" },
   "termLine": { "text": "{name}：{definition}" },
   "helpHint": { "text": "すべてのコマンドは owl --help、一つのコマンドの書き方は owl <コマンド> --help で確かめられます。" },
+  "experimentalLabel": { "text": "試験的" },
   "usageHeading": { "text": "使い方：owl [--offline | --network-demo] [--listen アドレス] [--dial アドレス]... [帳簿のフォルダ]" }
 }

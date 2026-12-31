@@ -20,7 +20,7 @@ import Graphics.Vty qualified as Vty
 
 import Application.Command.Journal.PostJournal (postJournal)
 import Application.Port.Journal.PostJournal (PostJournalRequest (..))
-import Application.Port.Resolve.Reference (resolveNodeRef)
+import Application.Port.Resolve.Reference.Node (resolveNodeRef)
 import Infrastructure.OpenBook
 import Interface.Catalog.Activity (Activity (..))
 import Interface.Catalog.Deadline.List (paidByMatchingText)

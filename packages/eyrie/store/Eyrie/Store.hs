@@ -10,7 +10,10 @@ module Eyrie.Store
     , StoreFailure (..)
     , Folder (..)
     , Room (..)
-    , Place (..)
+    , Place
+    , room
+    , fileName
+    , scratchPlace
     , Path (..)
     , placeIn
     , placeOf
@@ -112,11 +115,20 @@ data Room
 
 'FilePath' で持つと、区切りの違う二つの名前が、同じ型のまま混ざる。OS のパスへは、ローカルの保存先だけが直す。
 -}
-data Place = Place {
-    room :: Room
-    , fileName :: String
-    }
+data Place = Place Room String
     deriving stock (Eq, Ord, Show)
+
+
+room :: Place -> Room
+room (Place area _) = area
+
+
+fileName :: Place -> String
+fileName (Place _ name) = name
+
+
+scratchPlace :: String -> Place
+scratchPlace = Place Scratch
 
 
 placeIn :: Folder -> String -> Place

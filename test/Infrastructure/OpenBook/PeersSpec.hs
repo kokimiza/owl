@@ -31,7 +31,8 @@ import Domain.OriginalErasure (unconfirmedOriginalErasure)
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Backup
-    ( BackupReport (..)
+    ( BackupError (BackupAwaitingRegistration)
+    , BackupReport (..)
     , Restored (..)
     , backupBook
     , restoreBook
@@ -46,9 +47,9 @@ import Infrastructure.Membership
 import Infrastructure.OpenBook
     ( OpenBook
     , openBook
+    , openedKeys
     , openedPresence
     , openedState
-    , openedTxHistory
     , runUseCase
     )
 import Infrastructure.OpenBook.Peers
@@ -63,6 +64,8 @@ import Support.Fixtures (expectJust)
 import Support.Platform (hushwayExecutable, within)
 import Support.Store (initializeTestBook, memoryKeyStore, otherPeer, testKeys, testPeer)
 import Support.TempDir (copyDirectory, withTempDir)
+
+import Support.Devices qualified as Devices
 
 
 spec :: Spec
@@ -118,52 +121,16 @@ inviterWritesLast = describe "FR-MEM-001 9.10.3 招待した端末の書込の�
             filter ("trusted/" `isInfixOf`) <$> readIORef writes `shouldReturn` []
             loadIdentity inviting >>= either (fail . show) (const (pure ()))
 
-    it "hands the record keys to the joiner, who opens the copy taken before the organization existed" $
-        withTempDir \inviting -> withTempDir \parent -> do
-            let
-                joining = parent </> "book"
+    it "refuses to issue an invitation without a record" $
+        withTempDir \inviting -> do
             initializeTestBook testPeer inviting
             opened <- openBook testKeys testPeer (declaredUser "owner") inviting >>= either (fail . show) pure
             (created, _) <-
                 runUseCase opened (\env st -> createBook env st createRequest) >>= either (fail . show) pure
-            copyDirectory inviting joining
-            session <- openBook testKeys testPeer (declaredUser "owner") inviting >>= either (fail . show) pure
-            (session', terms, code) <-
-                issueInvite session "127.0.0.1:47439" Bookkeeper >>= either (fail . show) pure
-            fresh0 <- memoryKeyStore
-            keyWrites <- newIORef []
-            let
-                fresh =
-                    fresh0 {
-                        storeSecret = \name bytes ->
-                            modifyIORef' keyWrites (name :) >> storeSecret fresh0 name bytes
-                        }
-                Id repository = termsBook terms
-            (signing, exchange) <- ensurePeerKeys fresh repository otherPeer >>= either fail pure
-            request <-
-                pairRequest fresh otherPeer code signing exchange exporter >>= expectJust "a pair request"
-            admitted <- admitJoiner session' terms (const (pure True)) exporter otherPeer request
-            admittedJoin <- either (fail . show . fst) pure admitted
-            accepted <-
-                acceptPairResponse
-                    fresh
-                    otherPeer
-                    joining
-                    (termsBook terms)
-                    code
-                    testPeer
-                    (pendingResponse admittedJoin)
-            either (fail . show) (const (pure ())) accepted
-            _ <- commitJoin admittedJoin >>= either (fail . show) pure
-            joinedBook <- openBook fresh otherPeer (declaredUser "owner") joining >>= either (fail . show) pure
-            length (openedTxHistory joinedBook) `shouldSatisfy` (> 0)
-            openedState joinedBook `shouldBe` openedState created
-            withTempDir \backups -> do
-                now <- getCurrentTime
-                report <- backupBook fresh joining otherPeer backups now >>= either (fail . show) pure
-                restoreBook fresh (backupPath report) (backups </> "restored") otherPeer >>= \case
-                    Right (RestoredVerified _) -> pure ()
-                    other -> expectationFailure ("expected a verified restore, got " <> show other)
+            filesBefore <- filesUnder inviting
+            result <- issueInvite created "127.0.0.1:47439" Bookkeeper
+            fmap (const ()) result `shouldBe` Left PeerNoBook
+            filesUnder inviting `shouldReturn` filesBefore
 
     it "hands the record keys to the joiner of a lineage book" $
         withApprovalBook \given -> withTempDir \parent -> do
@@ -212,22 +179,27 @@ inviterWritesLast = describe "FR-MEM-001 9.10.3 招待した端末の書込の�
 -- | 帳簿を作って招待を記録し、その後の鍵の置き場への書込を数える。
 withInvite :: (FilePath -> IORef [String] -> OpenBook -> PairTerms -> InviteCode -> IO ()) -> IO ()
 withInvite run =
-    withTempDir \inviting -> do
-        initializeTestBook testPeer inviting
-        opened <- openBook testKeys testPeer (declaredUser "owner") inviting >>= either (fail . show) pure
-        _ <- runUseCase opened (\env st -> createBook env st createRequest) >>= either (fail . show) pure
+    withApprovalBook \given -> do
+        let
+            inviting = approvalRoot given
+            keys = approvalKeys given
         writes <- newIORef []
         let
             recording =
-                testKeys {
-                    storeSecret = \name bytes -> modifyIORef' writes (name :) >> storeSecret testKeys name bytes
+                keys {
+                    storeSecret = \name bytes -> modifyIORef' writes (name :) >> storeSecret keys name bytes
                     }
-        session <- openBook recording testPeer (declaredUser "owner") inviting >>= either (fail . show) pure
+        let
+            session = (invitingBook given) {openedKeys = recording}
         (session', terms, code) <-
             issueInvite session "127.0.0.1:47439" Bookkeeper >>= either (fail . show) pure
-        -- 招待の記録（組織の作成を含む）までの書込は数えない
+        -- 招待の記録までの書込は数えない
         writeIORef writes []
         run inviting writes session' terms code
+
+
+invitingBook :: ApprovalBook -> OpenBook
+invitingBook given = (approvalBook given) {openedPresence = Just (phone (approvalOwner given))}
 
 
 -- | フォルダの下のファイル（相対パス）。
@@ -251,25 +223,22 @@ pairing :: Spec
 -- 例が同じ待受のポート（47431〜47433）を使うので、続けて実行する
 pairing = describe "FR-MEM-001 AC-084 ペアリング（9.10.3）" $ sequential $ within 180 $ do
     it
-        "a new device joins from a copy of the folder taken before the organization existed, holding no key yet"
-        $ pairsWith copyDirectory
+        "a new device joins from a copy of the folder taken before the invitation, holding no key yet"
+        $ pairsWith (const copyDirectory)
     it "BK5 a new device joins from a backup restored before it held any key" $
-        pairsWith \inviting joining -> withTempDir \backups -> do
+        pairsWith \keys inviting joining -> withTempDir \backups -> do
             now <- getCurrentTime
-            report <- backupBook testKeys inviting testPeer backups now >>= either (fail . show) pure
+            report <- backupBook keys inviting testPeer backups now >>= either (fail . show) pure
             fresh <- memoryKeyStore
             restoreBook fresh (backupPath report) joining otherPeer >>= either (fail . show) (const (pure ()))
     it "9.10.3 a declined fingerprint is logged on the inviting device by its reason, and nothing joins" $
-        withTempDir \inviting -> withTempDir \parent -> do
+        withApprovalBook \given -> withTempDir \parent -> do
             let
+                inviting = approvalRoot given
                 joining = parent </> "book"
+                session = invitingBook given
             exe <- hushwayExecutable
-            initializeTestBook testPeer inviting
-            opened <- openBook testKeys testPeer (declaredUser "owner") inviting >>= either (fail . show) pure
-            _ <-
-                runUseCase opened (\env st -> createBook env st createRequest) >>= either (fail . show) pure
             copyDirectory inviting joining
-            session <- openBook testKeys testPeer (declaredUser "owner") inviting >>= either (fail . show) pure
             listen <- expectJust "the listen address" (parsePeerAddress "127.0.0.1:47433")
             codeVar <- newEmptyMVar
             invited <- newEmptyMVar
@@ -297,20 +266,19 @@ pairing = describe "FR-MEM-001 AC-084 ペアリング（9.10.3）" $ sequential 
             filter (T.isInfixOf "FingerprintDeclined") logged `shouldSatisfy` (not . null)
 
 
-{- | 帳簿を作ってから複製を取り（組織はまだなく、最初の招待で作られる）、招待と参加を通しで行う。
+{- | 帳簿を作ってから複製を取り、招待と参加を通しで行う。
 参加する端末は、鍵を一つも持たない新しい鍵の置き場から始める。
 -}
-pairsWith :: (FilePath -> FilePath -> IO ()) -> Expectation
+pairsWith :: (KeyStore -> FilePath -> FilePath -> IO ()) -> Expectation
 pairsWith copyBook =
-    withTempDir \inviting -> withTempDir \parent -> do
+    withApprovalBook \given -> withTempDir \parent -> do
         let
+            inviting = approvalRoot given
             joining = parent </> "book"
+            keysOfOwner = approvalKeys given
+            session = invitingBook given
         exe <- hushwayExecutable
-        initializeTestBook testPeer inviting
-        opened <- openBook testKeys testPeer (declaredUser "owner") inviting >>= either (fail . show) pure
-        _ <- runUseCase opened (\env st -> createBook env st createRequest) >>= either (fail . show) pure
-        copyBook inviting joining
-        session <- openBook testKeys testPeer (declaredUser "owner") inviting >>= either (fail . show) pure
+        copyBook keysOfOwner inviting joining
         listen <- expectJust "the listen address" (parsePeerAddress "127.0.0.1:47431")
         codeVar <- newEmptyMVar
         invited <- newEmptyMVar
@@ -339,14 +307,12 @@ pairsWith copyBook =
         -- 参加した端末は、受け取った鍵で自分の複製を開ける
         openBook fresh otherPeer (declaredUser "owner") joining
             >>= either (expectationFailure . show) (const (pure ()))
-        -- 参加した端末のバックアップを、その端末の鍵で中身まで確かめて復元できる（9.14.2）
+        -- 招待時の一覧は一時的な通信の根拠。バックアップの署名の根拠にはしない。
         withTempDir \backups -> do
             now <- getCurrentTime
-            report <- backupBook fresh joining otherPeer backups now >>= either (fail . show) pure
-            restoreBook fresh (backupPath report) (backups </> "restored") otherPeer >>= \case
-                Right (RestoredVerified _) -> pure ()
-                other -> expectationFailure ("expected a verified restore, got " <> show other)
-        -- 複製がまだ組織・自分の登録より前でも、同期の認証で互いを認証できる（9.10.2。でなければ追いつけない）
+            backupBook fresh joining otherPeer backups now
+                >>= (`shouldBe` Left BackupAwaitingRegistration) . fmap (const ())
+        -- 複製がまだ自分の登録より前でも、同期の認証で互いを認証できる（9.10.2。でなければ追いつけない）
         heard <- newChan
         let
             engine keys peer root listenAt dial =
@@ -355,10 +321,21 @@ pairsWith copyBook =
         inviterAt <- expectJust "the inviter's sync address" (parsePeerAddress "127.0.0.1:47432")
         joinerAt <- expectJust "the joiner's sync address" (parsePeerAddress "127.0.0.1:0")
         authenticated <-
-            withEngine (engine testKeys testPeer inviting inviterAt []) watch \_ ->
+            withEngine (engine keysOfOwner testPeer inviting inviterAt []) watch \_ ->
                 withEngine (engine fresh otherPeer joining joinerAt [inviterAt]) watch \_ ->
                     timeout 30000000 (bothAuthenticated heard Set.empty)
         authenticated `shouldBe` Just ()
+        Devices.deliver
+            id
+            (Devices.Device testPeer keysOfOwner inviting (declaredUser "owner") Nothing)
+            (Devices.Device otherPeer fresh joining (declaredUser "owner") Nothing)
+        -- 参加した端末のバックアップを、その端末の鍵で中身まで確かめて復元できる（9.14.2）
+        withTempDir \backups -> do
+            now <- getCurrentTime
+            report <- backupBook fresh joining otherPeer backups now >>= either (fail . show) pure
+            restoreBook fresh (backupPath report) (backups </> "restored") otherPeer >>= \case
+                Right (RestoredVerified _) -> pure ()
+                other -> expectationFailure ("expected a verified restore, got " <> show other)
 
 
 -- | 双方が相手を認証したと知らせるまで待つ。拒否されたら、その理由で落ちる。

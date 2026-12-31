@@ -1,4 +1,5 @@
 {
+  "SyncBeforeBackup": { "text": "This book has no active registration for this device. No backup was created. If you just joined, sync with the inviting device and try again." },
   "AlreadyThere": {
     "$params": { "path": "Text" },
     "text": "Already exists and is not overwritten: {path}"
@@ -118,6 +119,8 @@
   "ViewOnly": { "text": "The book can be viewed but not changed until it is restored from a backup or another device." },
   "AttestationSkipped": { "text": "Warning: no key or registration for this device, so the progress attestation was skipped." },
   "AttestationFailed": { "text": "Warning: the progress attestation or its copy could not be written. It will be retried on the next write." },
+  "RecoveryDiverged": { "text": "Another device chose a different recovery. Entries cannot be merged while the choices differ." },
+  "RecoveryChoiceUnconfirmed": { "text": "The recovery was recorded, but this device could not save its choice." },
   "EnvelopesUndelivered": { "text": "Warning: record key envelopes could not be placed. Peers cannot read new records yet; they are made on the next open." },
   "StorageWarning": { "text": "Warning: there is a storage notice. The record opens, but some rewriting or cleanup is unfinished." }
 }

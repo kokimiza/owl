@@ -1,3 +1,5 @@
+{-# LANGUAGE CPP #-}
+
 -- | 保存先の約束（FR-EYR-038、設計書 4.1〜4.3）。ローカルとメモリ内が、同じ試験を通る。
 module StoreSpec (spec) where
 
@@ -16,6 +18,12 @@ import Test.QuickCheck
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
+
+
+#if !defined(mingw32_HOST_OS)
+import Data.Bits qualified as Bits
+import System.Posix.Files (fileMode, getFileStatus)
+#endif
 
 import Eyrie.Store
 import Eyrie.Store.Local
@@ -100,8 +108,25 @@ promises runs = do
             exclusively store (const (pure ())) `shouldReturn` Right ()
 
 
+privateCopy :: Spec
+#if defined(mingw32_HOST_OS)
+privateCopy = pure ()
+#else
+privateCopy = do
+    it "写しを所有者以外には読ませない" do
+        withFolder \folder -> do
+            let root = folder </> "book"
+                path = BodiesFile (nameOf 1)
+            writing (localStore root) (\w -> jot w path "copy") `shouldReturn` Right ()
+            status <- getFileStatus (root </> "local" </> fileName (placeOf path))
+            fileMode status Bits..&. 0o777 `shouldBe` 0o600
+#endif
+
+
 localOnly :: Spec
 localOnly = describe "ローカルのフォルダ" do
+    privateCopy
+
     it "設計書 4.2 知らないファイルは、消さずに知らせる" do
         withFolder \folder -> do
             let

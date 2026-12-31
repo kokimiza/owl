@@ -15,6 +15,10 @@ module Infrastructure.Lineage.Recording
     , Founding (..)
     , foundLineage
     , openLineage
+    , openLineageAt
+    , recoveryConflicts
+    , chooseRecovery
+    , reconsiderRecovery
     , recordAttachments
     , recordAttachmentsNamed
     , attachRecordAttachments
@@ -55,6 +59,8 @@ import Eyrie hiding (Judged, Refusal, Signed (..), Standpoint (..), Trouble)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Eyrie qualified
+import Eyrie.Access qualified as Access
+import Eyrie.Definition qualified as Definition
 
 import Domain.Actor.Registry (ActorId, CredentialId, InvitationId, OrganizationId)
 import Domain.Authority.Key
@@ -122,12 +128,9 @@ foundLineage org desk at founding = runExceptT do
     held <-
         withExceptT NotRecorded . ExceptT $
             withNewRecord
-                (bookApplication (deskBook desk) org Map.empty)
-                (custodyOf desk)
-                at
+                (bindRecord (bookApplication (deskBook desk) org Map.empty) (custodyOf desk) at)
                 record
-                0
-                signer
+                (Founder 0 signer)
                 draft
                 (pure . openedBook)
     liftIO (afterWriting desk at held)
@@ -138,18 +141,87 @@ foundLineage org desk at founding = runExceptT do
 開いた後に、渡すと決まっているのに封筒がない相手の分を作る。封筒を置けなくても、帳簿は開ける。
 -}
 openLineage :: OrganizationId -> Desk -> Store -> IO (Either Trouble OpenLineage)
-openLineage org desk at = runExceptT do
+openLineage = openLineageAt Compared
+
+
+openLineageAt :: Depth -> OrganizationId -> Desk -> Store -> IO (Either Trouble OpenLineage)
+openLineageAt depth org desk at = runExceptT do
     attached <- toList . attachedOnes <$> withExceptT NotAttached (ExceptT (attachedTo at))
     _ <- withExceptT KeysUnavailable (ExceptT (takeDelivered desk attached))
     held <-
-        withExceptT NotOpened . ExceptT $
-            withRecord
-                Compared
-                (bookApplication (deskBook desk) org Map.empty)
-                (custodyOf desk)
-                at
-                (pure . openedBook)
+        withExceptT selectionTrouble . ExceptT $
+            withRecordChoosing
+                depth
+                (bindRecord (bookApplication (deskBook desk) org Map.empty) (custodyOf desk) at)
+                (savedSelections desk)
+                ( \done ->
+                    pure
+                        ( completed done \_ r ->
+                            noticed [RecoveryDiverged | not (Map.null (Access.selectedUses r))] (openedBook done)
+                        )
+                )
+    -- 通常は読める範囲を返すが、全検査では一部だけの状態を成功としない。
+    case held of
+        OpenLineage r _ ->
+            when (depth == Whole && not (null (problems r))) (throwError (IncompleteRecord (lackedKeys held)))
     liftIO (delivering desk at held >>= compared desk)
+
+
+selectionTrouble :: SelectionFailure Trouble -> Trouble
+selectionTrouble = \case
+    SelectionOpenFailed _ failure -> NotOpened failure
+    SelectionReadFailed _ failure -> failure
+    OutsideCandidates {} -> InConflict
+    AlreadySelected -> InConflict
+
+
+openWithChoices
+    :: Depth -> OrganizationId -> Desk -> Store -> Map Principal CommitId -> ExceptT Trouble IO OpenLineage
+openWithChoices depth org desk at choices =
+    withExceptT NotOpened . ExceptT $
+        withRecord
+            depth
+            (bindRecord (bookApplication (deskBook desk) org choices) (custodyOf desk) at)
+            (pure . openedBook)
+
+
+recoveryConflicts :: OpenLineage -> Map Principal (Set CommitId)
+recoveryConflicts (OpenLineage r _) = contested (calculated r)
+
+
+-- | 選択は記録に実在する使用に限る。控えが指す記録が未着なら、勝手に別の使用を選ばない。
+reconsiderRecoveryAt
+    :: Depth -> OrganizationId -> Desk -> Store -> OpenLineage -> ExceptT Trouble IO OpenLineage
+reconsiderRecoveryAt depth org desk at held = do
+    choices <- ExceptT (savedSelections desk (recoveryConflicts held))
+    if Map.null choices
+        then pure held
+        else noticed (RecoveryDiverged : noticesOf held) <$> openWithChoices depth org desk at choices
+
+
+savedSelections
+    :: Desk -> Map Principal (Set CommitId) -> IO (Either Trouble (Map Principal CommitId))
+savedSelections desk candidates = runExceptT $ Map.mapMaybe id <$> Map.traverseWithKey selected candidates
+    where
+        selected principal uses = do
+            saved <- withExceptT KeysUnavailable (ExceptT (recoveryChoice desk principal))
+            pure (saved >>= \raw -> listToMaybe [i | i <- Set.toList uses, commitIdBytes i == raw])
+
+
+reconsiderRecovery
+    :: OrganizationId -> Desk -> Store -> OpenLineage -> IO (Either Trouble OpenLineage)
+reconsiderRecovery org desk at = runExceptT . reconsiderRecoveryAt Compared org desk at
+
+
+chooseRecovery
+    :: OrganizationId -> Desk -> Store -> Principal -> CommitId -> IO (Either Trouble OpenLineage)
+chooseRecovery org desk at principal chosen = runExceptT do
+    initial <- openWithChoices Whole org desk at Map.empty
+    when
+        (not (Set.member chosen (Map.findWithDefault Set.empty principal (recoveryConflicts initial))))
+        (throwError InConflict)
+    withExceptT KeysUnavailable (ExceptT (keepRecoveryChoice desk principal chosen))
+    reconsiderRecoveryAt Whole org desk at initial
 
 
 -- | 記録に付いている付帯物を読む。付帯物の内容の検証は利用側が行う。
@@ -178,17 +250,17 @@ recordKeyNameFor (OpenLineage r _) tx =
     foldCommits r (wholeRange r) findTransaction [] >>= \case
         Left _ -> pure (Left (Faulty "record history is unreadable"))
         Right [] -> pure (Right Nothing)
-        Right [wanted] ->
-            envelopesFor r maxBound [wanted] >>= \case
-                Left (OfferUnread failure) -> pure (Left failure)
-                Left OfferMoved -> pure (Left (Faulty "record envelope moved while reading"))
-                Left (OfferLocked _) -> pure (Left (Faulty "record envelope key is unavailable"))
-                Right batch -> case traverse (fmap headerKey . readHeader) (carried batch) of
-                    Left _ -> pure (Left (Faulty "record envelope is unreadable"))
-                    Right [] -> pure (Right Nothing)
-                    Right (key : keys)
-                        | all (== key) keys -> pure (Right (Just key))
-                        | otherwise -> pure (Left (Faulty "record key headers disagree"))
+        Right [wanted] -> case locate r wanted of
+            Nothing -> pure (Left (Faulty "record history moved while reading"))
+            Just ref ->
+                Access.keyNameAt r ref >>= \case
+                    Left (Access.CannotOffer (OfferUnread failure)) -> pure (Left failure)
+                    Left (Access.CannotOffer OfferMoved) -> pure (Left (Faulty "record envelope moved while reading"))
+                    Left (Access.CannotOffer (OfferLocked _)) -> pure (Left (Faulty "record envelope key is unavailable"))
+                    Left Access.UnreadableHeader -> pure (Left (Faulty "record envelope is unreadable"))
+                    Left Access.DifferentKeys -> pure (Left (Faulty "record key headers disagree"))
+                    Left Access.WithheldEnvelope -> pure (Right Nothing)
+                    Right key -> pure (Right key)
         Right _ -> pure (Left (Faulty "transaction identifier is ambiguous"))
     where
         findTransaction found one =
@@ -334,7 +406,15 @@ recordPlanned desk at (PlannedRecord (Line r parent _ _ _) plan author' through'
             sealed <- withExceptT CodeNotSealed (ExceptT (sealedRecovery record code next))
             withExceptT NotAttached (ExceptT (attach at [sealed]))
         after <- written (append r parent author' signer draft)
-        liftIO (afterWriting desk at (noticed warned (openedBook after)))
+        -- 追記は成立済み。控えの失敗で同じ復旧をもう一度書かせない。
+        missing <- liftIO case through' of
+            ThisDevice -> pure []
+            Recovering {} -> case Set.toList (completed after (\_ next -> position next) Set.\\ position r) of
+                [top] ->
+                    either (const [RecoveryChoiceUnconfirmed]) (const [])
+                        <$> keepRecoveryChoice desk author' (refersTo top)
+                _ -> pure [RecoveryChoiceUnconfirmed]
+        liftIO (afterWriting desk at (noticed (warned <> missing) (openedBook after)))
     where
         succeeding = case through' of
             ThisDevice -> Nothing
@@ -353,7 +433,7 @@ recordErasure desk store lineage@(OpenLineage r _) now refs = runExceptT do
         uses = Map.singleton (whoIs device) (Set.fromList [Owl.DeviceOf (deskPeer desk), Owl.Write])
     aside <- planning (first Unspeakable (toRemark (Remark (SaidToBe "owl") now uses)))
     removal <- planning (first Unspeakable (toSpoken (Erasing refs)))
-    after <- written (append r parent device signer (Draft (removal :| []) aside Map.empty))
+    after <- written (append r parent device signer (Definition.draft (removal :| []) aside))
     liftIO (afterWriting desk store (noticed (noticesOf lineage) (openedBook after)))
 
 
@@ -420,7 +500,7 @@ claimOf key now =
 
 -- | 合わせた状態。合わなければ、ない。
 agreedOn :: OpenLineage -> Maybe (Judged CommitId)
-agreedOn (OpenLineage r _) = case reading (calculated r) of
+agreedOn (OpenLineage r _) = case current r of
     Agreed _ state -> Just state
     Conflicted _ -> Nothing
 
@@ -453,7 +533,7 @@ deliver desk at (OpenLineage r _) = do
     withExceptT NotAttached (ExceptT (attach at missing))
     where
         heads = mapMaybe (authorityOf (calculated r)) (Set.toList (adoptedHeads (calculated r)))
-        directories = case reading (calculated r) of
+        directories = case current r of
             Agreed _ state -> [judgedDirectory state]
             Conflicted conflict -> map judgedDirectory (Map.elems (branches conflict))
         devices :: Map ByteString (Set ByteString)
@@ -502,11 +582,11 @@ wordingOf (OpenLineage r _) = first NotRead <$> wordingIn r
 -}
 readBook :: Desk -> OpenLineage -> IO (Either Trouble Chronicle)
 readBook desk (OpenLineage r _) = runExceptT do
-    (range, judged) <- case reading (calculated r) of
+    (range, judged) <- case current r of
         Agreed _ state -> pure (wholeRange r, state)
         Conflicted conflict -> do
             (top, state) <- ownLine (deskPeer desk) r conflict
-            pure ((wholeRange r) {upTo = Set.singleton top}, state)
+            pure (rangeFrom (Set.singleton top), state)
     withExceptT NotRead (ExceptT (chronicleOf (deskBook desk) range judged r))
 
 
@@ -515,7 +595,7 @@ readBook desk (OpenLineage r _) = runExceptT do
 -}
 readBranches :: Desk -> OpenLineage -> IO (Either Trouble [(CommitId, Chronicle)])
 readBranches desk (OpenLineage r _) = runExceptT do
-    branches <- case reading (calculated r) of
+    branches <- case current r of
         Agreed _ state -> pure [(refersTo top, state) | top <- Set.toList (position r)]
         Conflicted conflict -> pure (Map.toList (branches conflict))
     traverse
@@ -525,7 +605,7 @@ readBranches desk (OpenLineage r _) = runExceptT do
                 (top,)
                     <$> withExceptT
                         NotRead
-                        (ExceptT (chronicleOf (deskBook desk) ((wholeRange r) {upTo = Set.singleton ref}) state r))
+                        (ExceptT (chronicleOf (deskBook desk) (rangeFrom (Set.singleton ref)) state r))
         )
         branches
 

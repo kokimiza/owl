@@ -12,6 +12,8 @@ module Infrastructure.OpenBook.Session.Check
     , data WitnessContradiction
     , data DiscardFailed
     , data MergeFailed
+    , data RecoveryChoiceUnconfirmed
+    , data RecoveryDiverged
     , data StorageNotice
     , checkBook
     , unlockBook
@@ -32,7 +34,7 @@ import Domain.Shared.Check (CheckResult, CheckStatus (..), Finding (..), mkCheck
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.Lineage.Chronicle (Chronicle (..))
-import Infrastructure.OpenBook.Session.Lineage (lineageIn, pendingInLineage, recordFolder)
+import Infrastructure.OpenBook.Session.Lineage (pendingInLineage, recordFolder, verifiedLineageIn)
 import Infrastructure.Storage.Local (StorageError (..), storageIO, unlocatedOriginals)
 import Infrastructure.Store.Tx
     ( LoadReport (..)
@@ -63,6 +65,8 @@ type RecordNotice = Trouble.Notice
     , WitnessContradiction
     , DiscardFailed
     , MergeFailed
+    , RecoveryChoiceUnconfirmed
+    , RecoveryDiverged
     , StorageNotice
     #-}
 
@@ -93,6 +97,14 @@ pattern WitnessContradiction = Trouble.WitnessContradiction
 
 pattern DiscardFailed :: RecordNotice
 pattern DiscardFailed = Trouble.DiscardFailed
+
+
+pattern RecoveryDiverged :: RecordNotice
+pattern RecoveryDiverged = Trouble.RecoveryDiverged
+
+
+pattern RecoveryChoiceUnconfirmed :: RecordNotice
+pattern RecoveryChoiceUnconfirmed = Trouble.RecoveryChoiceUnconfirmed
 
 
 pattern MergeFailed :: RecordNotice
@@ -127,7 +139,7 @@ checkBook keys peer now root = do
     if recorded then checkRecord else checkStored
     where
         checkRecord =
-            lineageIn keys peer root False >>= \case
+            verifiedLineageIn keys peer root >>= \case
                 Left err -> pure (Left err)
                 Right Nothing -> pure (Left (MissingIdentity (recordFolder root)))
                 Right (Just (held, chronicle, notices)) -> do

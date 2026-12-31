@@ -92,7 +92,7 @@ lockName = "lock"
 -- | 書き手が残した一時ファイル。
 leftovers :: Files -> IO [Place]
 leftovers files =
-    map (Place Scratch) . filter (\n -> any (isJust . (`pathNamed` n)) [minBound .. maxBound])
+    map scratchPlace . filter (\n -> any (isJust . (`pathNamed` n)) [minBound .. maxBound])
         <$> namesIn files Scratch
 
 
@@ -144,7 +144,7 @@ writerOn files =
         forget paths = case foldMap copiesOf paths of
             [] -> pure ()
             old -> traverse_ (unlink files . placeOf) old *> syncRoom files (Within Local)
-        draftOf path = Place Scratch (fileName (placeOf path))
+        draftOf path = scratchPlace (fileName (placeOf path))
         draft path bytes =
             attempt (writeFresh files (draftOf path) bytes *> syncFile files (draftOf path))
         -- 消せなくても、次に排他を取ったときに消える

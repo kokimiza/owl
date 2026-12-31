@@ -13,8 +13,11 @@ module Infrastructure.Lineage.KeyRing
     , newRecordKeyFor
     , heldKey
     , originalKey
+    , recoveryChoice
+    , keepRecoveryChoice
     , witnessCopy
     , keepWitnessCopy
+    , takePairKeys
     , takeDelivered
     , takeAddressedTo
     , wrapMissing
@@ -26,6 +29,7 @@ import Crypto.Error (maybeCryptoError)
 import Crypto.Random (getRandomBytes)
 import Data.Bifunctor (first)
 import Data.ByteArray (ScrubbedBytes)
+import Data.ByteArray.Encoding (Base (Base16), convertToBase)
 import Data.Foldable (toList)
 import Data.Maybe (catMaybes, mapMaybe)
 import Data.Set (Set)
@@ -33,6 +37,7 @@ import Data.UUID.Types (UUID)
 import Eyrie
 
 import Data.ByteArray qualified as BA
+import Data.ByteString.Char8 qualified as BC
 import Data.ByteString.Lazy qualified as LBS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
@@ -135,14 +140,36 @@ takeDelivered desk attached = runExceptT do
     maybe (pure Set.empty) (ExceptT . takeAddressedTo desk attached) mine
 
 
+{- | 参加の応答はすべて自端末宛て。別の端末の封筒も混ざる同期とは異なり、
+一つでも開けない場合は、手元の鍵で複製が読めても参加を断る。
+-}
+takePairKeys :: Desk -> [Attachment] -> IO (Either KeyStoreError Bool)
+takePairKeys desk attached = runExceptT do
+    mine <- (>>= maybeCryptoError . X25519.secretKey) <$> ExceptT (readSlot desk ExchangeKey)
+    let
+        checked = do
+            record <- deskRecord desk
+            private <- mine
+            traverse (unwrapped record private) attached
+    case checked of
+        Just keys@(_ : _) -> True <$ ExceptT (keepDelivered desk (Map.fromList keys))
+        _ -> pure False
+
+
 -- | その秘密鍵あての封筒から取り込む。新しい端末で復旧するときは、復旧の鍵を渡す。
 takeAddressedTo
     :: Desk -> [Attachment] -> X25519.SecretKey -> IO (Either KeyStoreError (Set KeyName))
-takeAddressedTo desk attached private = runExceptT (Set.fromList . catMaybes <$> traverse taking (Map.toList offered))
+takeAddressedTo desk attached private =
+    keepDelivered
+        desk
+        ( Map.fromList
+            (concat [mapMaybe (unwrapped record private) attached | Just record <- [deskRecord desk]])
+        )
+
+
+keepDelivered :: Desk -> Map.Map KeyName ScrubbedBytes -> IO (Either KeyStoreError (Set KeyName))
+keepDelivered desk offered = runExceptT (Set.fromList . catMaybes <$> traverse taking (Map.toList offered))
     where
-        offered =
-            Map.fromList
-                (concat [mapMaybe (unwrapped record private) attached | Just record <- [deskRecord desk]])
         taking (name, raw) =
             ExceptT (heldKey desk name) >>= \case
                 Just _ -> pure Nothing
@@ -167,6 +194,32 @@ wrapMissing desk attached wanted = runExceptT (catMaybes <$> traverse one (toLis
 {- | 証言の外への控え（11-owl-interplay.md 11.10）。帳簿のフォルダと一緒に巻き戻らないよう、
 OSの資格情報の保管場所に置く。
 -}
+
+-- | 復旧の使用を端末ごとに控える。登録位置ごとに一つだけ保存し、同期には含めない。
+recoveryChoice :: Desk -> Principal -> IO (Either KeyStoreError (Maybe BC.ByteString))
+recoveryChoice desk principal =
+    fmap (fmap (fmap BA.convert)) $
+        readCredential (deskStore desk) (bookOf desk) (peerOf desk) (choiceLabel principal)
+
+
+keepRecoveryChoice :: Desk -> Principal -> CommitId -> IO (Either KeyStoreError ())
+keepRecoveryChoice desk principal chosen =
+    writeCredential
+        (deskStore desk)
+        (bookOf desk)
+        (peerOf desk)
+        (choiceLabel principal)
+        (BA.convert (commitIdBytes chosen))
+
+
+choiceLabel :: Principal -> String
+choiceLabel principal =
+    "recovery/"
+        <> BC.unpack (convertToBase Base16 (commitIdBytes (enrolledIn principal)))
+        <> "/"
+        <> show (enrolledAt principal)
+
+
 witnessCopy :: Desk -> IO (Either KeyStoreError (Maybe ScrubbedBytes))
 witnessCopy desk = readCredential (deskStore desk) (bookOf desk) (peerOf desk) "witness"
 

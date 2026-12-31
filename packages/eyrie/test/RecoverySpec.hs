@@ -11,6 +11,7 @@ import Test.Hspec
 import Data.Map.Strict qualified as Map
 
 import Eyrie
+import Eyrie.Record (Done (..))
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook

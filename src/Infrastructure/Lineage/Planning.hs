@@ -13,6 +13,7 @@ module Infrastructure.Lineage.Planning
     )
 where
 
+import Control.Monad (foldM)
 import Data.Bifunctor (first)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Map.Strict (Map)
@@ -24,6 +25,7 @@ import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Eyrie qualified
+import Eyrie.Definition qualified as Definition
 
 import Domain.Authority (Change (..), Permission, Standing (..), permissionsOf)
 import Domain.Authority.Carried (Basis (..), Carried (..), Demand (..))
@@ -73,6 +75,7 @@ data Unplanned
     | NotEntitled Refusal
     | -- | 署名の要る主体の鍵が、手元にない
       SignerMissing VerifyingKey
+    | InvalidDraft Definition.DraftError
     | Unspeakable String
     deriving stock (Eq, Show)
 
@@ -173,6 +176,7 @@ draftOf signerOf erased plan = do
         traverse (\key -> maybe (Left (SignerMissing key)) Right (signerOf key)) (cosigners plan)
     everything <-
         maybe (Left (Unspeakable "書くものがない")) Right (NE.nonEmpty (carrying <> stated <> ending))
-    pure (Draft everything aside' besides')
+    foldM addSigner (Definition.draft everything aside') (Map.toList besides')
     where
+        addSigner proposed (who, signer) = first InvalidDraft (Definition.cosign who signer proposed)
         spoken' = first Unspeakable . traverse toSpoken

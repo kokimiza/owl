@@ -27,7 +27,7 @@ import Interface.Catalog.Cli.Status (StatusText (NoBook, UnknownPeriod), statusT
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Token (defaultActorName)
 import Interface.Controller.Sandbox.Working (framed)
-import Interface.Presenter.Book.Maintenance (Outcome (..), integrityWarnings)
+import Interface.Presenter.Book.Maintenance (Outcome (..), bookWarnings)
 import Interface.Presenter.Book.Status (StoreState (..), presentStatus)
 import Interface.Presenter.Failure (plainLabels, presentFailure)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
@@ -64,7 +64,7 @@ runStatus lang keys peer root wanted =
                             (length (openedTips book))
                             (openedDiverged book)
                             (length (reportProblems (openedReport book)))
-                            (integrityWarnings (openedReport book))
+                            (bookWarnings book)
                             (length others)
                             connected
                             (filter isNoticeCheck (openedChecks book))

@@ -104,6 +104,14 @@ verifyStored dir catalog = do
 -}
 verifyRecord :: FilePath -> Catalog -> IO (Either BackupError Int)
 verifyRecord dir catalog = do
+    links <- filterM isLink [identityFile dir, dir </> "record"]
+    if null links
+        then verifyRecordFiles dir catalog
+        else pure (Left (BackupDamaged (map LinkedFile links)))
+
+
+verifyRecordFiles :: FilePath -> Catalog -> IO (Either BackupError Int)
+verifyRecordFiles dir catalog = do
     identity <- loadIdentity dir
     let
         listed = catalogFiles catalog
@@ -113,17 +121,19 @@ verifyRecord dir catalog = do
                     "record" : rest -> not (null rest) && all (`notElem` ["..", "."]) rest
                     _ -> False
         unsafe = [UnlistedFile (dir </> path) | path <- Map.keys listed, not (safe path)]
+    -- 目録からパスを作って読む前に実際の配置と照合する。リンク先には入らない。
+    present <- filesBelow (dir </> "record")
+    linked <- filterM isLink (backupManifestFile dir : present)
+    let
+        ordinary = Set.fromList present `Set.difference` Set.fromList linked
     checked <- forM [(path, expected) | (path, expected) <- Map.toList listed, safe path] \(path, expected) -> do
         let
             file = dir </> path
-        exists <- doesFileExist file
-        if not exists
-            then pure [MissingFile file]
+        if Set.notMember file ordinary
+            then pure [MissingFile file | file `notElem` linked]
             else do
                 bytes <- readStrict file
                 pure [AlteredFile file | sha256 bytes /= fst expected || BS.length bytes /= snd expected]
-    present <- filesBelow (dir </> "record")
-    linked <- filterM isLink (identityFile dir : backupManifestFile dir : present)
     let
         expectedFiles = Set.fromList [dir </> path | path <- Map.keys listed, safe path]
         unlisted = [UnlistedFile f | f <- present, f `Set.notMember` expectedFiles]

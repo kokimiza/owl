@@ -93,13 +93,24 @@ jobs:
             ~/.cargo/registry
             crates/target
           key: ${{ steps.cache.outputs.cache-primary-key }}
-      - run: just test 2>&1 | tee -a "$RUNNER_TEMP/test.log"
+      - name: Test OWL and companions
+        run: |
+          log="$RUNNER_TEMP/test.log"
+          if [ "$RUNNER_OS" = Windows ]; then
+            # Hspec の出力を Cabal の捕捉用パイプと tee に重ねず、通常ファイルに直接書く。
+            export HSPEC_OPTIONS="--format=failed-examples --no-color"
+            status=0
+            just test direct > "$log" 2>&1 || status=$?
+            cat "$log"
+            exit "$status"
+          fi
+          just test 2>&1 | tee -a "$log"
       # ログを開かなくても、落ちたテストが実行結果のページで分かるようにする
       - name: Report failed tests
         if: failure()
         run: |
           [ -f "$RUNNER_TEMP/test.log" ] || exit 0
-          failed="$(sed $'s/\x1b\\[[0-9;]*m//g' "$RUNNER_TEMP/test.log" | sed -n -e '/^Failures:/,/^Randomized/p' -e '/ FAIL \[/p' -e '/^error/p' | head -n 80)"
+          failed="$(sed $'s/\x1b\\[[0-9;]*m//g' "$RUNNER_TEMP/test.log" | sed -n -e '/^Failures:/,/^Randomized/p' -e '/ FAIL \[/p' -e '/^error/p' -e '/Uncaught exception/,/^Test suite .*: FAIL/{p;d;}' -e '/^Test suite .*: FAIL/p' | sed -n '1,80p')"
           failed="${failed//'%'/%25}"
           failed="${failed//$'\r'/}"
           echo "::error title=Failed tests::${failed//$'\n'/%0A}"

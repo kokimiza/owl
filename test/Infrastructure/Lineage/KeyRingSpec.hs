@@ -76,6 +76,20 @@ spec = describe "Infrastructure.Lineage.KeyRing" do
             found' <- heldKey desk name >>= expectRight "置き場" >>= expectJust "鍵"
             BA.length found' `shouldBe` 32
 
+    it "参加時は空・宛先違い・破損した封筒の混在を拒否し、有効な鍵も先に取り込まない" do
+        (here, _) <- deskOf 1
+        (there, to) <- deskOf 2
+        (stranger, _) <- deskOf 3
+        name <- kept here 5
+        sent <- delivered here [] [Addressed name to]
+        takePairKeys there [] `shouldReturn` Right False
+        takePairKeys stranger sent `shouldReturn` Right False
+        takePairKeys there (sent <> map (\one -> damaged one (90 :: Int)) sent) `shouldReturn` Right False
+        heldKey there name `shouldReturn` Right Nothing
+        takePairKeys there sent `shouldReturn` Right True
+        takePairKeys there sent `shouldReturn` Right True
+        takePairKeys there (map (\one -> damaged one (90 :: Int)) sent) `shouldReturn` Right False
+
     it "封筒で渡した鍵を、受け取った端末だけが、名前を確かめて取り込む" do
         (here, _) <- deskOf 1
         (there, to) <- deskOf 2

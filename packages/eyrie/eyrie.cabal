@@ -21,8 +21,13 @@ common shared
 library
     import:             shared
     hs-source-dirs:     api
-    exposed-modules:    Eyrie
+    exposed-modules:
+        Eyrie
+        Eyrie.Access
+        Eyrie.Definition
+        Eyrie.Sync
     build-depends:
+        containers,
         eyrie:core,
         eyrie:engine,
         eyrie:store
@@ -165,6 +170,8 @@ library testing
 
 test-suite eyrie-test
     import:             shared
+    if !os(windows)
+        build-depends: unix
     type:               exitcode-stdio-1.0
     hs-source-dirs:     test
     main-is:            Main.hs

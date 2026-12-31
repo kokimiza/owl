@@ -14,7 +14,7 @@ import Eyrie
 import Eyrie.Format.Body
 import Eyrie.Format.Commit (bodyOf, identityOf)
 import Eyrie.Format.Pack (renderPack)
-import Eyrie.Record (CommitRef (..), heads)
+import Eyrie.Record (CommitRef (..), Done (..), heads)
 import Eyrie.Store
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk

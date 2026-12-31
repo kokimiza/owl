@@ -11,7 +11,7 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
 import Eyrie
-import Eyrie.Record (heads)
+import Eyrie.Record (Done (..), heads)
 import Eyrie.Store
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk

@@ -50,6 +50,12 @@
     },
     "text": "The book failed the integrity check, so it can be viewed but not changed: {names}"
   },
+  "RecordKeyMissing": {
+    "$params": {
+      "name": "Text"
+    },
+    "text": "Missing record key (E-CRY-002). Key name: {name}. Sync with another device and reopen the book."
+  },
   "KeyMissing": {
     "$params": {
       "path": "Text"

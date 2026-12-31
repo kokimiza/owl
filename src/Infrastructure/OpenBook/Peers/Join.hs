@@ -9,7 +9,7 @@ where
 
 import Control.Concurrent (threadDelay)
 import Control.Concurrent.MVar (newEmptyMVar, takeMVar, tryPutMVar)
-import Control.Monad (unless, void)
+import Control.Monad (forM_, unless, void)
 import Control.Monad.Except (ExceptT (..), runExceptT, throwError)
 import Control.Monad.IO.Class (liftIO)
 import Data.ByteString (ByteString)
@@ -41,14 +41,14 @@ import Infrastructure.Ipc.Message
     )
 import Infrastructure.Lineage.Chronicle (Chronicle (..))
 import Infrastructure.Lineage.Envelope (recordEnvelope)
-import Infrastructure.Lineage.KeyRing (takeDelivered)
+import Infrastructure.Lineage.KeyRing (takePairKeys)
 import Infrastructure.Membership
 import Infrastructure.OpenBook.Peers.Common
+import Infrastructure.OpenBook.Peers.Recovery (RecoveryUse (..), recoveryUses)
 import Infrastructure.OpenBook.Peers.Response
 import Infrastructure.OpenBook.Session
 import Infrastructure.OpenBook.Session.Lineage (deskFor, lineageIn, recordFolder)
 import Infrastructure.Store.Identity (loadIdentity)
-import Infrastructure.Store.Tx (StoredBook (..), loadBook)
 import Query.NetworkPulse (ConnRole (..), Telemetry (..))
 
 
@@ -67,11 +67,13 @@ joinWithInvite
     -- ^ 自端末の公開鍵の指紋の表示
     -> IO (Either PeerError Epoch)
 joinWithInvite exe keys peer root code showFingerprint = do
+    recorded <- doesDirectoryExist (recordFolder root)
     identity <- loadIdentity root
     case identity of
         Left e -> pure (Left (PeerStore e))
         Right Nothing -> pure (Left PeerNoBook)
         Right (Just book@(Id repository))
+            | not recorded -> pure (Left PeerNoBook)
             | book /= codeBook code -> pure (Left PeerBookMismatch)
             | otherwise -> do
                 now <- getCurrentTime
@@ -171,27 +173,7 @@ verifyInviter keys peer root code exporter connRole claimed proof = do
                     where
                         membership = bookMembership (chronicled chronicle)
                 _ -> True
-        else verifyStored
-    where
-        verifyStored = do
-            loaded <- loadBook keys root peer
-            pure case loaded of
-                Right stored
-                    | Just book <- storedBookId stored
-                    , membershipOrganization membership == Just (codeOrganization code)
-                    , isJust (currentMember (Id claimed) membership) ->
-                        verifyPeerProof
-                            membership
-                            (codeOrganization code)
-                            book
-                            peer
-                            connRole
-                            claimed
-                            (exporterBytes exporter)
-                            proof
-                    where
-                        membership = bookMembership (storedState stored)
-                _ -> True
+        else pure False
 
 
 -- | 受け取った構成員の一覧と包装された鍵を確かめ、帳簿が読めることを確かめる。
@@ -209,7 +191,7 @@ acceptPairResponse keys peer root book@(Id repository) code claimed payload = do
     -- 検証を終えるまで、鍵の置き場への書込は手元に溜める（9.10.3：検証を副作用の前に置く）
     (staged, commit) <- stagedKeyStore keys
     runExceptT do
-        (joined, envelopes, recordPayloads) <- maybe refused pure (decodePairResponse payload)
+        (joined, recordPayloads) <- maybe refused pure (decodePairResponse payload)
         let
             org = joinedOrganization joined
             members = joinedMembers joined
@@ -230,35 +212,29 @@ acceptPairResponse keys peer root book@(Id repository) code claimed payload = do
         unless (verifyJoinedMembership (memberSigningKeyBytes (memberSigningKey inviter)) joined) refused
         ExceptT
             (either (const (Left PeerPairingFailed)) Right <$> writeTrustedPins staged repository peer members)
-        ExceptT
-            ( either (const (Left PeerPairingFailed)) Right
-                <$> acceptKeyEnvelopes staged repository peer provisional envelopes
-            )
-        -- 記録の鍵の封筒を取り込む。名前と中身の合わない鍵は取り込まれない
-        ExceptT
-            ( either (const (Left PeerPairingFailed)) (const (Right ()))
-                <$> takeDelivered (deskFor staged peer book) (map recordEnvelope recordPayloads)
-            )
-        -- 手元の複製は組織の作成・PeerAdded より前のことがある。受け取った鍵で読めることと、組織が食い違わないことを確かめる
-        recorded <- liftIO (doesDirectoryExist (recordFolder root))
-        if recorded
-            then do
-                opened <- liftIO (lineageIn staged peer root False)
-                case opened of
-                    Right (Just (_, chronicle, _)) ->
-                        unless
-                            (all (== org) (membershipOrganization (bookMembership (chronicled chronicle))))
-                            refused
-                    _ -> refused
-            else do
-                stored <- ExceptT (either (const (Left PeerPairingFailed)) Right <$> loadBook staged root peer)
-                unless (all (== org) (membershipOrganization (bookMembership (storedState stored)))) refused
-        -- 確定：鍵の置き場への書込（同じ値の書き直しなので、途中で失敗しても参加をやり直せば揃う）、
-        -- KeyEnvelope、複製が追いつくまでの同期の認証の根拠となる一覧（9.10.2）
+        valid <- liftIO (takePairKeys (deskFor staged peer book) (map recordEnvelope recordPayloads))
+        unless (valid == Right True) refused
+        -- 招待者が署名した選択を、複製にある競合と照合してから端末に控える。
+        let
+            selected = joinedRecoveries joined
+        forM_ selected \choice -> do
+            applied <- liftIO (recoveryUses staged peer root (Just choice))
+            either (const refused) (const (pure ())) applied
+        unless (null selected) do
+            uses <- liftIO (recoveryUses staged peer root Nothing)
+            case uses of
+                Right rows
+                    | all (\id' -> any (\row -> recoverySelected row && recoveryId row == id') rows) selected -> pure ()
+                _ -> refused
+        -- 参加前の複製を、受け取った記録の鍵で読める場合だけ確定する。
+        opened <- liftIO (lineageIn staged peer root False)
+        case opened of
+            Right (Just (_, chronicle, _)) ->
+                unless (membershipOrganization (bookMembership (chronicled chronicle)) == Just org) refused
+            _ -> refused
+        -- 複製を確認した後にだけ、鍵と同期の認証に使う一覧を確定する。
         ExceptT (either (const (Left PeerKeyUnavailable)) Right <$> commit)
-        liftIO do
-            writeKeyEnvelopes root envelopes
-            saveJoinedMembership root joined
+        liftIO (saveJoinedMembership root joined)
         pure (membershipEpoch provisional)
     where
         refused :: ExceptT PeerError IO a

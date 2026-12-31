@@ -4,13 +4,14 @@ module Infrastructure.OriginalsSpec (spec) where
 
 import Data.Either (isLeft)
 import Data.Foldable (for_, toList)
-import Data.Maybe (isJust)
+import Data.Maybe (isJust, isNothing)
 import Data.Time.Calendar (Day, addDays, fromGregorian)
 import Data.Time.Clock (getCurrentTime)
 import System.Directory (listDirectory, removeFile)
 import System.FilePath ((</>))
 import Test.Hspec
 
+import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
 import Data.Csv qualified as Csv
@@ -23,13 +24,20 @@ import Domain.Book (bookEvidence, bookPreservation, bookStorage)
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Id (Id (..))
 import Domain.Shared.Money (Currency (..), Money (..))
+import Infrastructure.Crypto.KeyStore (KeyStore (..))
 import Infrastructure.OpenBook
 import Infrastructure.Storage.Local (requireOperation)
-import Interface.Catalog.Language (Language (Japanese))
+import Infrastructure.Store.BookKey (currentEvidenceKey, evidenceKeyAt)
+import Infrastructure.Sync.Handler (sealEvidencePiece)
+import Interface.Catalog.Language (Language (English, Japanese))
+import Interface.Controller.Book.Status (runStatus)
+import Interface.Presenter.Book.Check (presentCheck)
 import Interface.Presenter.Evidence.Search (presentOriginal)
 import Query.EvidenceSearch (searchEvidence)
 import Query.OriginalPlacesView (OriginalPlacesView (..), originalPlaces)
 import Support.AppFixtures (createRequest)
+import Support.Commands (said)
+import Support.Platform (hushwayExecutable)
 import Support.Store (storedTxCount, testKeys, testPeer)
 import Support.TempDir (withTempDir)
 
@@ -110,6 +118,40 @@ measures f = do
 
 spec :: Spec
 spec = around withOriginal $ describe "electronic originals" do
+    it "AC-124 FR-STG-008 shows one recorded location until a manual copy is scanned" \f -> do
+        exe <- hushwayExecutable
+        now <- getCurrentTime
+        let
+            folder = f.root </> "external"
+            displays lang = do
+                status <- runStatus lang testKeys testPeer f.root Nothing
+                checked <- checkBook testKeys testPeer now f.root
+                pure [said status, said (presentCheck lang checked)]
+        for_ [(Japanese, "1か所だけの原本は 1 件"), (English, "only one recorded location in this book: 1")] \(lang, label) -> do
+            linesShown <- displays lang
+            for_ linesShown \shown -> do
+                shown `shouldSatisfy` T.isInfixOf label
+                shown `shouldSatisfy` T.isInfixOf "owl storage scan --storage ID --disk DIR"
+        (registered, provider) <- expectRight (registerDisk f.book S.LocalFilesystem folder)
+        length (locations f registered) `shouldBe` 1
+        BS.writeFile (folder </> "copy.pdf") "PDF bytes"
+        report <- expectRight (scanOriginals exe testKeys testPeer registered provider folder False)
+        scanRecorded report `shouldBe` 1
+        saved <- reopen f.root
+        length (locations f saved) `shouldBe` 2
+        for_ [Japanese, English] \lang -> do
+            linesShown <- displays lang
+            for_ linesShown \shown -> shown `shouldNotSatisfy` T.isInfixOf "owl storage scan"
+    it "CR4 原本の保存と転送には帳簿の記録に対応する鍵が要る" \f -> do
+        let
+            Id evidenceId = f.evidence
+            otherKeys = testKeys {fetchSecret = const (pure (Right (Just (BA.convert (BS.replicate 32 7)))))}
+            incomplete = f.book {openedChronicle = Nothing, openedKeys = otherKeys}
+            seal b = sealEvidencePiece testKeys b evidenceId 0 3 "PDF"
+        seal f.book >>= (`shouldSatisfy` isJust)
+        fmap isNothing (currentEvidenceKey incomplete) `shouldReturn` True
+        fmap isNothing (evidenceKeyAt incomplete 1) `shouldReturn` True
+        fmap isNothing (sealEvidencePiece otherKeys incomplete evidenceId 0 3 "PDF") `shouldReturn` True
     describe "local provider" do
         it "FR-STG-001 registers a second disk and refuses the same identity twice" \f -> do
             let

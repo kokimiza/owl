@@ -152,7 +152,7 @@ join owner root = do
 
 
 -- | すべての端末を失った後、@source@ の帳簿の複製から、復旧コードで新しい端末に戻す（9.8.5）。
-recoveredFrom :: RecoveryCode -> Device -> IO (Device, Maybe PeerError)
+recoveredFrom :: RecoveryCode -> Device -> IO Device
 recoveredFrom code source = do
     replacement <- newDevice (deviceRoot source <> "-replacement")
     copyDirectory (deviceRoot source) (deviceRoot replacement)
@@ -164,8 +164,8 @@ recoveredFrom code source = do
             (deviceRoot replacement)
             code
             >>= accepted
-    recovered <- recoverOwnership recovering code Nothing >>= accepted
-    pure (replacement, recoveredKeysPending recovered)
+    _ <- recoverOwnership recovering code Nothing >>= accepted
+    pure replacement
 
 
 isRecoveryTx :: TxBody -> Bool

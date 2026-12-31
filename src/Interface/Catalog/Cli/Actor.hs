@@ -27,6 +27,7 @@ module Interface.Catalog.Cli.Actor
     , invitationLapsedText
     , invitationLineText
     , invitationNotFoundText
+    , invitationInactiveText
     , invitationOpenText
     , invitationUsedText
     , invitationWithdrawnText
@@ -311,6 +312,10 @@ invitationLineText lang p0 p1 p2 p3 = invitationLine (localeOf lang) p0 p1 p2 p3
 
 invitationNotFoundText :: Language -> Text -> Text
 invitationNotFoundText lang p0 = invitationNotFound (localeOf lang) p0
+
+
+invitationInactiveText :: Language -> Text
+invitationInactiveText lang = invitationInactive (localeOf lang)
 
 
 invitationOpenText :: Language -> Text

@@ -3,7 +3,7 @@
     "$params": {
       "day": "Text"
     },
-    "text": "Reversing entries as of {day}"
+    "text": "Reversing entries as of {day} [Experimental]"
   },
   "empty": {
     "text": "No entry has a planned reversing entry. Plan one with owl journal new ... --reverse-on next-year."

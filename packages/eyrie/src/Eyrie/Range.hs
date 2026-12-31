@@ -3,6 +3,11 @@ module Eyrie.Range
     ( foldCommits
     , foldWithValues
     , Range (..)
+    , rangeFrom
+    , ancestorsOf
+    , excluding
+    , matching
+    , rangeTips
     , wholeRange
     , precedes
     , Judged (..)
@@ -12,7 +17,9 @@ where
 import Control.Monad (foldM)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT, runExceptT, throwE)
+import Data.Foldable (toList)
 import Data.IntMap.Strict (IntMap)
+import Data.List.NonEmpty (NonEmpty)
 import Data.Set (Set)
 
 import Data.IntMap.Strict qualified as IntMap
@@ -39,6 +46,29 @@ data Range s permission = Range {
     , notIn :: Set (CommitRef s)
     , picking :: Footprint permission -> Bool
     }
+
+
+-- | 指定した点とその祖先。空集合なら一件も読まない。
+rangeFrom :: Set (CommitRef s) -> Range s permission
+rangeFrom tips' = Range tips' Set.empty (const True)
+
+
+ancestorsOf :: NonEmpty (CommitRef s) -> Range s permission
+ancestorsOf = rangeFrom . Set.fromList . toList
+
+
+rangeTips :: Range s permission -> Set (CommitRef s)
+rangeTips = upTo
+
+
+-- | 既に除いた祖先は戻さない。
+excluding :: Set (CommitRef s) -> Range s permission -> Range s permission
+excluding refs range = range {notIn = notIn range <> refs}
+
+
+-- | すべての条件を満たす足跡だけを読む。
+matching :: (Footprint permission -> Bool) -> Range s permission -> Range s permission
+matching condition range = range {picking = \f -> picking range f && condition f}
 
 
 -- | 除外されたものも含む、すべて。

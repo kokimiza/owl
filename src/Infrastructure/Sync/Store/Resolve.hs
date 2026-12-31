@@ -30,7 +30,6 @@ import Eyrie
     , position
     , refersTo
     , resolve
-    , result
     , waiting
     )
 import System.Directory (doesDirectoryExist)
@@ -89,7 +88,7 @@ import Infrastructure.Lineage.KeyRing (Desk (..), deviceSigner)
 import Infrastructure.Lineage.Recording (OpenLineage (..), lackedKeys, readBranches)
 import Infrastructure.Lineage.Signing (passkeySigner)
 import Infrastructure.Lineage.Spoken (whoIs)
-import Infrastructure.Lineage.Trouble (noticesOf)
+import Infrastructure.Lineage.Trouble (noticesOf, openedBook)
 import Infrastructure.OpenBook.Session.Lineage
     ( deskFor
     , lineageIn
@@ -528,7 +527,7 @@ resolveLocked keys root peer desk tips excluded reason actor approving state =
                         ( settling
                             desk
                             (localStore (recordFolder root))
-                            (OpenLineage (result done) [])
+                            (openedBook done)
                         )
                 pure (noticeChecks (noticesOf settled))
 

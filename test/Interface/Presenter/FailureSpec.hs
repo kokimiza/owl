@@ -288,6 +288,12 @@ keyStoreSpec = describe "E-CRY-001 key store unavailable" $ do
     it "suggests a retry before anything else, since the store may have failed only once" $
         presentFailure Japanese plainLabels (NotSaved (StoreFailed KeyStoreUnavailableReason))
             `shouldSatisfy` mentions "もう一度"
+    it "E-CRY-002 shows each missing record key name and suggests synchronization" $
+        for_ [(Japanese, "同期"), (English, "Sync")] \(lang, hint) -> do
+            let
+                names = [T.replicate 64 "a", T.replicate 64 "b"]
+                notice = presentFailure lang plainLabels (NotSaved (RecordKeysAbsent names))
+            all (`mentions` notice) (hint : names) `shouldBe` True
     it "E-CRY-002 an absent key does not tell the user to restore a backup" $ do
         let
             notice = presentFailure Japanese plainLabels (NotSaved (KeyAbsent "store/a.owl"))

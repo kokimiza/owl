@@ -54,6 +54,7 @@ import Query.FinancialView
     , countPostedAfter
     , pendingItems
     )
+import Query.OriginalPlacesView (singleLocationCount)
 import Query.PreservationView (electronicRows, isSettled, rowTransactionDay)
 
 import Domain.Book.Account qualified as Account
@@ -91,6 +92,7 @@ data StatusView = StatusView {
     , statusProposedDecisions :: Int
     , statusDraftJournals :: Int
     , statusMissingEvidence :: Int
+    , statusSingleLocation :: Int
     , statusOverdue :: Int
     , statusElectronic :: Int
     -- ^ 電子取引データとして保存する証憑
@@ -128,6 +130,7 @@ statusView chosen today now state =
         , statusProposedDecisions = proposed
         , statusDraftJournals = drafts
         , statusMissingEvidence = pendingOf PendingEvidence
+        , statusSingleLocation = singleLocationCount state
         , statusOverdue = overdue
         , statusElectronic = length electronic
         , statusPreservationOpen = preservationOpen

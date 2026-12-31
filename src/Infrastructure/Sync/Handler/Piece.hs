@@ -20,8 +20,7 @@ import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
 import Steady.Hash qualified as Hash
 
-import Domain.Shared.Id (Id (..))
-import Infrastructure.Crypto.KeyStore (KeySlot (..), KeyStore, readKey)
+import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.Engine (EvidencePiece (..))
 import Infrastructure.OpenBook.Session (OpenBook (..))
 import Infrastructure.Store.BookKey (currentEvidenceKey)
@@ -33,7 +32,7 @@ evidenceChunkSize :: Int
 evidenceChunkSize = 64 * 1024
 
 
--- | 転送鍵を作り EEK で包装し、区切りを暗号化する。ChunkHash は暗号文の SHA-256。
+-- | 転送鍵を作り 記録の鍵から導いた原本用の鍵で包装し、区切りを暗号化する。ChunkHash は暗号文の SHA-256。
 sealEvidencePiece
     :: KeyStore
     -> OpenBook
@@ -92,14 +91,4 @@ aad evidence offset total =
 
 
 evidenceKey :: KeyStore -> OpenBook -> IO (Maybe ScrubbedBytes)
-evidenceKey keys b | Just _ <- openedChronicle b = fmap snd <$> currentEvidenceKey (b {openedKeys = keys})
-evidenceKey keys b = case openedRepository b of
-    Nothing -> pure Nothing
-    Just (Id repository) -> go 1 Nothing
-        where
-            go version latest
-                | version > 10000 = pure latest
-                | otherwise =
-                    readKey keys repository (openedPeer b) (EvidenceKey version) >>= \case
-                        Right (Just key) -> go (version + 1) (Just key)
-                        _ -> pure latest
+evidenceKey keys b = fmap snd <$> currentEvidenceKey (b {openedKeys = keys})

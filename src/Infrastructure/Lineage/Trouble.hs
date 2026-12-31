@@ -56,11 +56,13 @@ data Notice
       DiscardFailed
     | -- | 分岐を統合できなかった。記録は残っており、もう一度試す
       MergeFailed
+    | RecoveryChoiceUnconfirmed
+    | RecoveryDiverged
     deriving stock (Eq, Show)
 
 
 openedBook :: Done (BookRecord s) -> OpenLineage
-openedBook done = OpenLineage (result done) (map StorageNotice (warnings done))
+openedBook done = completed done \ws record -> OpenLineage record (map StorageNotice ws)
 
 
 noticesOf :: OpenLineage -> [Notice]
@@ -93,6 +95,7 @@ data Trouble
       CodeNotSealed String
     | NotAttached StoreFailure
     | NotOpened OpenFailure
+    | IncompleteRecord (Set KeyName)
     | -- | 値を読めない
       NotRead Misread
     | NotPlanned Unplanned
@@ -126,6 +129,7 @@ lackedKeys (OpenLineage r _) =
 -- | 帳簿を開けなかった理由が、鍵がないことなら、その名前。
 lackedToOpen :: Trouble -> Set KeyName
 lackedToOpen = \case
+    IncompleteRecord keys -> keys
     NotOpened (RootMissing reasons) -> keysIn reasons
     _ -> Set.empty
 

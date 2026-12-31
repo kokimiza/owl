@@ -13,7 +13,7 @@ import Data.Set qualified as Set
 import Eyrie
 import Eyrie.Establish (createRecord)
 import Eyrie.Format.Body
-import Eyrie.Record (heads)
+import Eyrie.Record (Done (..), heads)
 import Eyrie.Store
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk

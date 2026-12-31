@@ -12,7 +12,7 @@ import Data.Text qualified as T
 
 import Eyrie
 import Eyrie.Open (openRecord)
-import Eyrie.Record (CommitRef (..), heads)
+import Eyrie.Record (CommitRef (..), Done (..), heads)
 import Eyrie.Store
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk

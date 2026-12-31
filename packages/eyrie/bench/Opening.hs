@@ -22,8 +22,10 @@ import Data.Set qualified as Set
 import Data.Text qualified as T
 
 import Eyrie
+import Eyrie.Definition (draft)
 import Eyrie.Establish (createRecord)
 import Eyrie.Open (openRecordTo)
+import Eyrie.Record (Done (..))
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Passbook
 
@@ -56,7 +58,7 @@ make at n size = do
                         h
                         (Principal (rootOf tidied) 0)
                         (signerFor "founder")
-                        (Draft (banking (Deposit (i `mod` 50) 0 1) :| []) (Written (remark i)) Map.empty)
+                        (draft (banking (Deposit (i `mod` 50) 0 1) :| []) (Written (remark i)))
                         >>= done "append"
                 _ -> fail "not one head"
         remark i = T.take size (T.replicate size (T.pack (show i <> "、")))

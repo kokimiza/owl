@@ -3,7 +3,7 @@
     "$params": {
       "day": "Text"
     },
-    "text": "{day} 時点の定期取引"
+    "text": "{day} 時点の定期取引 [試験的]"
   },
   "empty": {
     "text": "定期取引はありません。owl recurring add で登録します。"

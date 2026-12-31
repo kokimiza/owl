@@ -401,6 +401,18 @@ spec = describe "step for management accounting" $ do
                 `shouldSatisfy` notAllowed
 
     describe "budgets and allocations" $ do
+        it "refuses an allocation without verifiable basis values even with the correct posting key" $ do
+            let
+                input =
+                    plain {
+                        diDate = day 2027 1 31
+                        , diOrigin = Journal.FromAllocation rule january
+                        , diPostingKey = Just (allocationPostingKey rule january)
+                        }
+            draft <- expectRight "an allocation draft" (Journal.createDraftEntry (mkId 71) input)
+            let
+                event = JournalEvent (Journal.JournalDrafted draft)
+            fmap judgedBook (put base (2, [1], [event])) `shouldBe` Left (NotJudged event)
         let
             budgeting label amount = write [RecordBudgetEdition budget (Period.fiscalYearId year) (edition label amount)]
             adopting from name = write [AdoptAllocationVersion rule (version from name)]

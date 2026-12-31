@@ -26,7 +26,7 @@ import Domain.Actor.RecordedEvents (ActorRefusal (..))
 import Domain.Actor.Registry (ActorError (..), ApprovalPolicy (..))
 import Domain.Book.Admission (Admission)
 import Domain.Membership (MemberRole)
-import Eyrie
+import Eyrie hiding (ancestorsOf)
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set

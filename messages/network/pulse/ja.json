@@ -14,6 +14,8 @@
     "behindControl": { "text": "帳簿のフォルダが控えより古い：巻き戻されているかもしれない" },
     "witnessContradiction": { "text": "同じ端末から矛盾する証言が届いた：鍵が複製されているかもしれない" },
     "discardFailed": { "text": "上限を超えた記録を捨てられなかった：次に開いたときに試す" },
+    "recoveryDiverged": { "text": "別の復旧を選んだ端末があります。選択が異なる間は記帳を統合できません。" },
+    "recoveryChoiceUnconfirmed": { "text": "復旧の記録は保存されましたが、端末の選択を控えられませんでした。" },
     "mergeFailed": { "text": "分岐を統合できなかった：記録は残っており、統合はもう一度試す" },
     "controlUnconfirmed": { "text": "巻き戻しを確かめられません：控えがないか読めない" },
     "attestationSkipped": { "text": "証言を飛ばした：使える鍵か、この端末の登録がない" },

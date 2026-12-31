@@ -36,7 +36,7 @@ import Data.Maybe (isNothing, mapMaybe)
 import Data.Text (Text)
 import Data.Time.Clock (UTCTime)
 import Data.UUID.Types (UUID)
-import Eyrie hiding (Judged, Refusal, Rule (..), Standpoint (..), StoreFailed, Unreadable)
+import Eyrie hiding (Judged, Refusal, Rule (..), Standpoint (..), StoreFailed, Unreadable, current)
 import GHC.Generics (Generic)
 import System.Directory
     ( createDirectoryIfMissing
@@ -57,6 +57,8 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
 import Eyrie qualified
+import Eyrie.Access qualified as Access
+import Eyrie.Definition qualified as Definition
 import Steady.Utf8 qualified as Utf8
 
 import Domain.Authority
@@ -167,34 +169,33 @@ sandboxApplication
     -> Registry.OrganizationId
     -> Application Grant SandboxEvent (Maybe SandboxBook) SandboxViolation
 sandboxApplication book i org =
-    Application {
-        ruling =
-            Rules {
-                powers =
-                    Powers {
-                        mayControl = \_ _ -> \case
-                            Enrol _ -> True
-                            Entrust _ _ -> True
-                            _ -> False
-                        , mayResolve = \_ _ -> False
-                        , endorsing = \_ _ -> NoWord
-                        , isWeighty = const False
-                        }
-                , chosen = Map.empty
-                , rule = Eyrie.Rule Nothing stepped
-                }
-        , decodeEvent = either (const Nothing) Just . fromSandboxEvent
-        , controlOf = \case
-            Carrying carried -> controlIn' carried
-            _ -> Nothing
-        , reliesOn = \entry -> Map.singleton (spokenBy entry) (Set.singleton (May Write))
-        , erases = const Set.empty
-        , checkSignature = \case
-            Carrying carried -> checkedAgainst org carried
-            _ -> \_ _ -> Forged
-        , digests = standardDigests
-        , copying = Nothing
-        }
+    Definition.application
+        ( Rules {
+            powers =
+                Powers {
+                    mayControl = \_ _ -> \case
+                        Enrol _ -> True
+                        Entrust _ _ -> True
+                        _ -> False
+                    , mayResolve = \_ _ -> False
+                    , endorsing = \_ _ -> NoWord
+                    , isWeighty = const False
+                    }
+            , chosen = Map.empty
+            , rule = Eyrie.Rule Nothing stepped
+            }
+        )
+        Definition.Definition {
+            Definition.decodeEvent = either (const Nothing) Just . fromSandboxEvent
+            , Definition.controlOf = \case
+                Carrying carried -> controlIn' carried
+                _ -> Nothing
+            , Definition.reliesOn = \entry -> Map.singleton (spokenBy entry) (Set.singleton (May Write))
+            , Definition.erases = const Set.empty
+            , Definition.checkSignature = \case
+                Carrying carried -> checkedAgainst org carried
+                _ -> \_ _ -> Forged
+            }
     where
         controlIn' carried = case carried of
             Carried (HandingKey name to) _ ->
@@ -360,10 +361,12 @@ withRecord' keys root peer book org i act = do
     result <-
         withRecord
             Whole
-            (sandboxApplication book i org)
-            (custodyOf (deskOf keys peer book))
-            (localStore (recordOf root i))
-            (act . result)
+            ( bindRecord
+                (sandboxApplication book i org)
+                (custodyOf (deskOf keys peer book))
+                (localStore (recordOf root i))
+            )
+            (\done -> completed done \_ record -> act record)
     pure
         (either (const (Left (Unreadable (folderOf root i) "the sandbox record cannot be opened"))) id result)
 
@@ -413,12 +416,9 @@ appendSandbox keys root peer book org sandbox = guarded $ withLock root peer $ r
     held <-
         liftIO
             ( withNewRecord
-                (sandboxApplication book i org)
-                (custodyOf desk)
-                (localStore (recordOf root i))
+                (bindRecord (sandboxApplication book i org) (custodyOf desk) (localStore (recordOf root i)))
                 recordName'
-                0
-                signer
+                (Founder 0 signer)
                 draft
                 (pure . const ())
             )
@@ -426,7 +426,7 @@ appendSandbox keys root peer book org sandbox = guarded $ withLock root peer $ r
 
 
 draftOf' :: NonEmpty SandboxEvent -> Either String Draft
-draftOf' said' = (\typed -> Draft typed Null Map.empty) <$> traverse toSandboxEvent said'
+draftOf' said' = (\typed -> Definition.draft typed Null) <$> traverse toSandboxEvent said'
 
 
 signerOf :: Desk -> ExceptT StoreError IO Signer
@@ -485,7 +485,7 @@ appendToSandboxRecord root sandbox signer draft r = do
                 ([ref], Just author) -> do
                     done <- append r ref author signer draft
                     pure case done of
-                        Right written -> case Set.toList (position (result written)) of
+                        Right written -> completed written \_ next -> case Set.toList (position next) of
                             [ref'] -> Right (sha256 (commitIdBytes (refersTo ref')))
                             _ -> Left (Unreadable (folderOf root (sandboxId sandbox)) "the sandbox record does not agree")
                         Left HeadsMoved -> Left (Stale [sandboxHead sandbox] [])
@@ -500,7 +500,7 @@ authorOf
     -> Maybe Principal
 authorOf r = case Set.toList (position r) of
     [ref] -> do
-        authority <- authorityOf (calculated r) (refersTo ref)
+        authority <- Access.authorityAt r ref
         case Map.keys (everyEnrolment authority) of
             [author] -> Just author
             _ -> Nothing

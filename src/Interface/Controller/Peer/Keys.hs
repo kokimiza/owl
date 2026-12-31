@@ -2,7 +2,8 @@
 判断は基盤層とドメインにあり、ここは復旧コードの入力・スマートフォンでの確認・表示だけを行う。
 -}
 module Interface.Controller.Peer.Keys
-    ( runRecovery
+    ( runRecoveryChoices
+    , runRecovery
     , runRotation
     )
 where
@@ -11,6 +12,7 @@ import Control.Monad (unless)
 import Control.Monad.Except (ExceptT (..), liftEither, runExceptT, throwError, withExceptT)
 import Control.Monad.IO.Class (liftIO)
 import Data.Foldable (traverse_)
+import Data.Text (Text)
 import Data.Time.Clock (getCurrentTime)
 import Data.UUID.Types (UUID)
 import System.IO (hFlush, hIsEOF, stderr, stdin)
@@ -43,6 +45,14 @@ import Interface.Presenter.Peer.Membership (presentPeerError, recoveryPlan)
 @--reset-passkey@ なら、その利用者のパスキーの登録を同じ Tx で初期化する（AU7）。新しいパスキーの登録は、
 正本を変える前に行う（できなければ何も記録しない）。
 -}
+runRecoveryChoices :: Language -> KeyStore -> UUID -> FilePath -> Maybe Text -> IO Outcome
+runRecoveryChoices lang keys peer root choice =
+    recoveryUses keys peer root choice >>= \case
+        Left failure -> pure (presentPeerError lang failure)
+        Right [] -> pure (succeeded [noRecoveryChoicesText lang])
+        Right uses -> pure (succeeded (map (recoveryUseText lang) uses))
+
+
 runRecovery :: Language -> KeyStore -> UUID -> FilePath -> Maybe PasskeyResetInput -> IO Outcome
 runRecovery lang keys peer root wanted = fmap (either id id) . runExceptT $ do
     code <- ExceptT (fmap (either (Left . flip failed 1) Right) (askRecoveryCode lang))
@@ -55,9 +65,7 @@ runRecovery lang keys peer root wanted = fmap (either id id) . runExceptT $ do
         approver = (\(PasskeyReset actor _ _) -> actor) <$> reset
     recovered <- peerStep (recoverOwnership (withPhone lang approver False opened) code reset)
     -- 復旧でコードは使い終える。新しいコードがあれば、保存の後に控え直させる
-    codeConfirmed <- liftIO $ case recoveredNextCode recovered of
-        Nothing -> pure True
-        Just nextCode -> confirmRecoveryCode lang nextCode
+    codeConfirmed <- liftIO (confirmRecoveryCode lang (recoveredNextCode recovered))
     checked <-
         withExceptT
             (\e -> Outcome (presentFailure lang plainLabels (NotSaved e)) 1)
@@ -72,15 +80,7 @@ runRecovery lang keys peer root wanted = fmap (either id id) . runExceptT $ do
                         presentFailure lang plainLabels (NotSaved (StoreFailed RecoveryCodeNotConfirmed))
                 in
                     Outcome notice {noticeLines = done <> noticeLines notice} 1
-            else case recoveredKeysPending recovered of
-                Nothing -> succeeded done
-                Just problem ->
-                    let
-                        Outcome notice code' = presentPeerError lang problem
-                    in
-                        Outcome
-                            notice {noticeLines = done <> (recoveredKeysPendingText lang : noticeLines notice)}
-                            code'
+            else succeeded done
     where
         peerStep :: IO (Either PeerError a) -> ExceptT Outcome IO a
         peerStep = withExceptT (presentPeerError lang) . ExceptT

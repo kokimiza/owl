@@ -7,6 +7,7 @@ module Interface.Presenter.Book.Maintenance
     ( Outcome (..)
     , integrityWarnings
     , noticeWarnings
+    , bookWarnings
     , checkWarnings
     , storeFailure
     , presentUnlock
@@ -71,6 +72,8 @@ noticeWarnings = map \case
     WitnessContradiction -> [SyncToCheck]
     DiscardFailed -> [SyncToCheck]
     MergeFailed -> [SyncToCheck]
+    RecoveryChoiceUnconfirmed -> [RecoveryChoiceUnconfirmedMessage]
+    RecoveryDiverged -> [RecoveryDivergedMessage]
     StorageNotice _ -> [StorageWarningMessage]
 
 
@@ -87,6 +90,8 @@ checkWarnings checks =
             WitnessContradictionFound -> [[SyncToCheck]]
             DiscardFailedFound -> [[SyncToCheck]]
             MergeFailedFound -> [[SyncToCheck]]
+            RecoveryChoiceUnconfirmedFound -> [[RecoveryChoiceUnconfirmedMessage]]
+            RecoveryDivergedFound -> [[RecoveryDivergedMessage]]
             StorageNoticeFound _ _ -> [[StorageWarningMessage]]
             _ -> []
         )
@@ -185,6 +190,7 @@ backupFailure lang e = Outcome (Notice Failed (lines' e)) 4
     where
         say = maintenanceText lang
         lines' = \case
+            BackupAwaitingRegistration -> [say SyncBeforeBackup]
             BackupStore s -> say BookUnreadable : noticeLines (presentFailure lang plainLabels (NotSaved s))
             NotABook path -> [say (NotABookFolder (T.pack path))]
             TargetExists path -> [say (AlreadyThere (T.pack path))]
@@ -199,3 +205,10 @@ backupFailure lang e = Outcome (Notice Failed (lines' e)) 4
             UnlistedFile path -> UnlistedItem (T.pack path)
             LinkedFile path -> LinkedItem (T.pack path)
             ForeignIdentity -> ForeignBookIdentity
+
+
+-- | 一部しか読めない帳簿を正常と案内しない。鍵の名前は現在の記録からだけ取る。
+bookWarnings :: OpenBook -> [[MaintenanceMessage]]
+bookWarnings book =
+    integrityWarnings (openedReport book)
+        <> [[MissingRecordKey name] | name <- foldMap missingRecordKeyNames (openedLineage book)]

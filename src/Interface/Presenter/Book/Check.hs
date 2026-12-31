@@ -6,7 +6,7 @@ import Data.Text qualified as T
 import Domain.Shared.Check (checkStatus, isBlocking, requiresAcknowledgement)
 import Infrastructure.OpenBook
 import Interface.Catalog.Book.Maintenance
-import Interface.Catalog.Cli.Originals (checkDiskText, orphanLabelText)
+import Interface.Catalog.Cli.Originals (checkDiskText, orphanLabelText, singleLocationLines)
 import Interface.Catalog.Failure (listSeparator)
 import Interface.Catalog.Language (Language)
 import Interface.Presenter.Book.Listing.Closing (checkTable)
@@ -19,6 +19,7 @@ import Interface.Presenter.Book.Maintenance
 import Interface.Presenter.Failure (errorName)
 import Interface.Presenter.History.PendingRedaction (pendingLines)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
+import Query.OriginalPlacesView (singleLocationCount)
 
 
 presentCheck :: Language -> Either StoreError BookCheck -> Outcome
@@ -53,6 +54,7 @@ presentCheck lang = \case
                     (if failed then Failed else Succeeded)
                     ( map say (summary : errors <> warnings <> info)
                         <> orphanWarnings
+                        <> singleLocationLines lang (singleLocationCount (checkedState c))
                         <> pendingLines lang (checkedState c) (checkedPending c)
                         <> reviewed
                         <> [say CheckLimits]

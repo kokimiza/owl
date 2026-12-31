@@ -1,4 +1,11 @@
 {
+  "noRecoveryChoices": { "text": "並行した復旧はありません。" },
+  "chosenRecovery": { "text": "選択済み" },
+  "availableRecovery": { "text": "候補" },
+  "recoveryUse": {
+    "$params": { "id": "Text", "time": "Text", "devices": "Text", "revoked": "Text", "status": "Text" },
+    "text": "{id} {time} {status} 復旧端末 {devices} 失効 {revoked}"
+  },
   "initMissingOptions": {
     "text": "帳簿名、事業者名、会計年度開始日、初回拠点の情報を指定してください。"
   },
@@ -40,9 +47,6 @@
   },
   "passkeyReset": {
     "text": "利用者のパスキーの登録を初期化し、復旧と同じ記録で新しいパスキーを登録しました。"
-  },
-  "recoveredKeysPending": {
-    "text": "復旧は記録しましたが、暗号鍵の更新はまだ終わっていません。owl peer rotate-keys を実行してください。"
   },
   "recoveryHide": {
     "text": "\n書き留めたら Enter を押してください。語を隠してから、そのうちの 2 語を尋ねます。"

@@ -13,6 +13,7 @@ import System.Directory
     , doesDirectoryExist
     , getPermissions
     , listDirectory
+    , removeDirectoryRecursive
     , removeFile
     , renameFile
     , setOwnerWritable
@@ -27,13 +28,21 @@ import Data.Aeson.KeyMap qualified as KeyMap
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
+import Data.Map.Strict qualified as Map
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
 
 import Domain.Book (bookMembership)
+import Domain.Shared.Digest (sha256)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Backup
-import Infrastructure.Backup.Catalog (Catalog (..), encodeSummary, parseBackup, tipsOf)
+import Infrastructure.Backup.Catalog
+    ( Catalog (..)
+    , encodeCatalog
+    , encodeSummary
+    , parseBackup
+    , tipsOf
+    )
 import Infrastructure.Codec.Redactable (plainBody)
 import Infrastructure.Crypto.KeyStore (KeySlot (DataKey), KeyStore, writeKey)
 import Infrastructure.Membership (signingEpoch)
@@ -361,6 +370,64 @@ spec = aroundAll buildOnce $ do
                     _ -> False
                 listDirectory dest `shouldReturn` []
     describe "記録のある帳簿のバックアップ・復元・検査" $ do
+        it "omits local copies and scratch files and checks the original without rebuilding copies" $ \_ ->
+            withApprovalBook \given -> withTempDir \dest -> do
+                let
+                    root = approvalRoot given
+                    keys = approvalKeys given
+                    record = root </> "record"
+                    local = record </> "local"
+                for_ ["local", "waiting", "refused"] \folder ->
+                    BS.writeFile (record </> folder </> "private") "device"
+                BS.writeFile (record </> "unrelated") "private"
+                BS.writeFile (record </> "tmp" </> "unfinished") "partial"
+                report <- expectRight "a backup" =<< backupBook keys root testPeer dest now
+                names <- listDirectory (backupPath report </> "record")
+                filter (`notElem` ["record.json", "commits", "packs", "witnesses", "attached"]) names `shouldBe` []
+                for_ ["local", "tmp", "waiting", "refused"] \folder ->
+                    doesDirectoryExist (backupPath report </> "record" </> folder) `shouldReturn` False
+                removeDirectoryRecursive local
+                createDirectory local
+                _ <- expectRight "whole" =<< checkBook keys testPeer now root
+                listDirectory local `shouldReturn` []
+                _ <- openWith keys root
+                commits <- listDirectory (record </> "commits")
+                case commits of
+                    [] -> expectationFailure "no commits"
+                    f : _ -> do
+                        BS.appendFile (record </> "commits" </> f) "x"
+                        checkBook keys testPeer now root `returnsSatisfying` either (const True) (const False)
+                        withTempDir (\folder -> backupBook keys root testPeer folder now)
+                            `returnsSatisfying` either (const True) (const False)
+
+        it "checks legacy local files but does not install them while awaiting keys" $ \_ ->
+            withApprovalBook \given -> withTempDir \dest -> withTempDir \parent -> do
+                report <-
+                    expectRight "a backup" =<< backupBook (approvalKeys given) (approvalRoot given) testPeer dest now
+                let
+                    backup = backupPath report
+                    manifest = backupManifestFile backup
+                    path = "record" </> "local" </> "legacy"
+                    bytes = "old copy"
+                    target = parent </> "restored"
+                raw <- BS.readFile manifest
+                (_, catalog, _) <- expectRight "catalog" (parseBackup raw)
+                let
+                    old = catalog {catalogFiles = Map.insert path (sha256 bytes, BS.length bytes) (catalogFiles catalog)}
+                createDirectory (backup </> "record" </> "local")
+                BS.writeFile (backup </> path) bytes
+                case Aeson.decodeStrict raw of
+                    Just (Aeson.Object fields) ->
+                        LBS.writeFile
+                            manifest
+                            (Aeson.encode (Aeson.Object (KeyMap.insert "catalog" (encodeCatalog testPeer old) fields)))
+                    _ -> expectationFailure "no manifest"
+                fresh <- memoryKeyStore
+                _ <- expectRight "awaiting keys" =<< restoreBook fresh backup target otherPeer
+                doesDirectoryExist (target </> "record" </> "local") `shouldReturn` False
+                BS.appendFile (backup </> path) "x"
+                verifyBackup backup `returnsSatisfying` either (const True) (const False)
+
         it "backs up the record, verifies without a key, restores verified, and checks" $ \_ ->
             withApprovalBook \given -> withTempDir \dest -> withTempDir \parent -> do
                 report <-

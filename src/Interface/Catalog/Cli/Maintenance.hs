@@ -9,6 +9,8 @@ module Interface.Catalog.Cli.Maintenance
     , terminalRequiredInputText
     , createBookFailedText
     , bookCreatedText
+    , recoveryUseText
+    , noRecoveryChoicesText
     , recoveryWriteDownText
     , recoveryHideText
     , recoveryCannotHideText
@@ -23,14 +25,15 @@ module Interface.Catalog.Cli.Maintenance
     , recoveredVerifiedText
     , keysRotatedText
     , passkeyResetText
-    , recoveredKeysPendingText
     )
 where
 
 import Data.Text (Text)
 import Haraglide.TH (defaultSettings, haraglideDispatcher, settingsBaseLocale, settingsDirectory)
 
-import Infrastructure.OpenBook (RecoveryCheck (..))
+import Data.Text qualified as T
+
+import Infrastructure.OpenBook (RecoveryCheck (..), RecoveryUse (..))
 import Interface.Catalog.Language (Language, localeOf)
 
 
@@ -116,9 +119,22 @@ passkeyResetText :: Language -> Text
 passkeyResetText lang = passkeyReset (localeOf lang)
 
 
-recoveredKeysPendingText :: Language -> Text
-recoveredKeysPendingText lang = recoveredKeysPending (localeOf lang)
-
-
 keysRotatedText :: Language -> Int -> Text
 keysRotatedText lang = keysRotated (localeOf lang)
+
+
+noRecoveryChoicesText :: Language -> Text
+noRecoveryChoicesText = noRecoveryChoices . localeOf
+
+
+recoveryUseText :: Language -> RecoveryUse -> Text
+recoveryUseText lang use =
+    recoveryUse
+        locale
+        (recoveryId use)
+        (T.pack (show (recoveryTime use)))
+        (T.unwords (recoveryDevices use))
+        (T.unwords (recoveryRevoked use))
+        (if recoverySelected use then chosenRecovery locale else availableRecovery locale)
+    where
+        locale = localeOf lang

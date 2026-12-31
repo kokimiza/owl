@@ -103,7 +103,7 @@ chronicleOf
     -> IO (Either Misread Chronicle)
 chronicleOf book range judged r = fmap finished <$> toldIn book range r
     where
-        included = Set.map refersTo (upTo range)
+        included = Set.map refersTo (rangeTips range)
         finished (found, told) =
             let
                 plainRecords = [(ordered (toldHeader one), toldEvents one) | one <- reverse told]
@@ -182,7 +182,7 @@ followed book earlier r
     , Just from <- locate r before'
     , erasures r == readWithout earlier =
         fmap (one top before')
-            <$> toldIn book ((wholeRange r) {upTo = Set.singleton top, notIn = Set.singleton from}) r
+            <$> toldIn book (excluding (Set.singleton from) (ancestorsOf (top NE.:| []))) r
             >>= pure . either (Just . Left) (fmap Right)
     | otherwise = pure Nothing
     where

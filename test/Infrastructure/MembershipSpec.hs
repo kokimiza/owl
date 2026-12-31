@@ -9,7 +9,7 @@ import Data.Maybe (isNothing)
 import Data.Time.Clock (UTCTime)
 import Data.Time.Clock.POSIX (posixSecondsToUTCTime)
 import Data.UUID.Types (UUID)
-import System.Directory (createDirectoryIfMissing, doesFileExist)
+import System.Directory (doesFileExist, renameDirectory)
 import System.FilePath ((</>))
 import Test.Hspec
 
@@ -26,38 +26,44 @@ import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Crypto.KeyStore (KeySlot (..), KeyStore, readKey, writeKey)
 import Infrastructure.Membership
-import Infrastructure.OpenBook.Peers (acceptPairResponse)
+import Infrastructure.OpenBook.Peers (acceptPairResponse, revokeWithRotation)
 import Query.NetworkPulse (ConnRole (..))
 import Support.Fixtures (assured)
-import Support.History (richHistory)
-import Support.Store (memoryKeyStore, otherPeer, saveHistory, testKeys, testPeer)
+import Support.Store (memoryKeyStore)
 import Support.TempDir (withTempDir)
+
+import Support.ApprovalBook qualified as Approval
+import Support.Devices qualified as D
 
 
 spec :: Spec
 spec = do
     describe "FR-MEM-003 AC-084 失効した端末から受け取らない（6.22.2）" do
-        it "accepts only devices that are current members of the book" $ withTempDir \root -> do
-            saveHistory root =<< richHistory
-            let
-                revoked = UUID.fromWords64 0x0196000000007000 0x80000000000000f1
-                recovered = UUID.fromWords64 0x0196000000007000 0x80000000000000f2
-                accepts = isCurrentPeer testKeys root testPeer
-            accepts revoked `shouldReturn` False
-            accepts otherPeer `shouldReturn` False
-            accepts recovered `shouldReturn` True
-        it "does not fall back to the old store when a record exists but cannot be read" $ withTempDir \root -> do
-            saveHistory root =<< richHistory
-            let
-                recovered = UUID.fromWords64 0x0196000000007000 0x80000000000000f2
-            isCurrentPeer testKeys root testPeer recovered `shouldReturn` True
-            createDirectoryIfMissing True (root </> "record")
-            isCurrentPeer testKeys root testPeer recovered `shouldReturn` False
-        it "discards the list saved at joining once the book records this device" $ withTempDir \root -> do
-            saveHistory root =<< richHistory
-            saveJoinedMembership root (signedList validUntil)
-            _ <- isCurrentPeer testKeys root testPeer otherPeer
-            doesFileExist (root </> ".owl" </> "state" </> "joined-membership.json") `shouldReturn` False
+        it "accepts only devices that are current members of the book" $
+            D.withThree \code owner second third -> do
+                session <- D.open owner
+                _ <- revokeWithRotation session (Id (D.devicePeer third)) D.lost Nothing code >>= Approval.accepted
+                let
+                    accepts = isCurrentPeer (D.deviceKeys owner) (D.deviceRoot owner) (D.devicePeer owner)
+                accepts (D.devicePeer third) `shouldReturn` False
+                accepts stranger `shouldReturn` False
+                accepts (D.devicePeer second) `shouldReturn` True
+        it "requires the record even if a joined membership is present" $
+            D.withThree \_ owner second _ -> do
+                let
+                    root = D.deviceRoot owner
+                    check = isCurrentPeer (D.deviceKeys owner) root (D.devicePeer owner) (D.devicePeer second)
+                check `shouldReturn` True
+                saveJoinedMembership root (signedList validUntil)
+                renameDirectory (root </> "record") (root </> "missing")
+                check `shouldReturn` False
+        it "discards the list saved at joining once the book records this device" $
+            D.withThree \_ owner second _ -> do
+                let
+                    root = D.deviceRoot owner
+                saveJoinedMembership root (signedList validUntil)
+                _ <- isCurrentPeer (D.deviceKeys owner) root (D.devicePeer owner) (D.devicePeer second)
+                doesFileExist (root </> ".owl" </> "state" </> "joined-membership.json") `shouldReturn` False
     describe "9.10.3 参加時の構成員の一覧（招待した端末の署名・期限）" do
         it "reads back a list signed by the pinned inviter until it expires" $ withTempDir \root -> do
             keys <- pinnedInviter ownSeed
@@ -73,6 +79,10 @@ spec = do
             saveJoinedMembership
                 root
                 (signedList validUntil) {joinedValidUntil = posixSecondsToUTCTime 4000000000}
+            loadJoinedMembership keys root claimed beforeExpiry book >>= (`shouldSatisfy` isNothing)
+        it "rejects an unsigned change to the inviter's recovery choices" $ withTempDir \root -> do
+            keys <- pinnedInviter ownSeed
+            saveJoinedMembership root (signedList validUntil) {joinedRecoveries = ["another-recovery"]}
             loadJoinedMembership keys root claimed beforeExpiry book >>= (`shouldSatisfy` isNothing)
         it "does not use a list signed by a key other than the pinned inviter's" $ withTempDir \root -> do
             keys <- pinnedInviter strangerSeed
@@ -92,18 +102,17 @@ spec = do
                         (Epoch 1)
                         validUntil
                         (findAllMembers state)
+                        []
                     )
                 )
             loadJoinedMembership keys root claimed beforeExpiry book >>= (`shouldSatisfy` isNothing)
         it "writes no key when the response fails after the pins were staged" $ withTempDir \root -> do
-            (wrapperKeys, recipientKeys) <- setupKeys
-            wrapped <- wrapKeysForMember wrapperKeys repository own org (Epoch 2) (Id claimed) exchange 1
-            envelopes <- either fail pure wrapped
+            (_, recipientKeys) <- setupKeys
             let
-                -- 署名と一覧は正しいが、鍵の封筒が別の帳簿宛て（ピンを溜めた後で失敗する）
-                misdirected = map (\e -> e {envelopeRepository = otherRepository}) envelopes
+                -- 一覧の署名は正しいが、必要な記録の鍵がない。
                 joined =
-                    assured (signJoinedMembership (BA.convert ownSeed) org book own (Epoch 1) validUntil joiningMembers)
+                    assured
+                        (signJoinedMembership (BA.convert ownSeed) org book own (Epoch 1) validUntil joiningMembers [])
             accepted <-
                 acceptPairResponse
                     recipientKeys
@@ -112,7 +121,7 @@ spec = do
                     book
                     invite
                     own
-                    (encodePairResponse joined misdirected [])
+                    (encodePairResponse joined [])
             either (const True) (const False) accepted `shouldBe` True
             readKey recipientKeys repository claimed (TrustedSigner own 1) `shouldReturn` Right Nothing
             readKey recipientKeys repository claimed (DataKey 1) `shouldReturn` Right Nothing
@@ -316,7 +325,7 @@ pinnedInviter seed = do
 signedList :: UTCTime -> JoinedMembership
 signedList expiry =
     assured
-        (signJoinedMembership (BA.convert ownSeed) org book own (Epoch 1) expiry (findAllMembers state))
+        (signJoinedMembership (BA.convert ownSeed) org book own (Epoch 1) expiry (findAllMembers state) [])
 
 
 -- | 参加する claimed がまだ有効な構成員の一覧（own は Owner、claimed は Bookkeeper）。

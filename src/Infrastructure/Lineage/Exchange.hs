@@ -13,17 +13,24 @@ module Infrastructure.Lineage.Exchange
     )
 where
 
+import Control.Monad (when)
 import Control.Monad.Except (ExceptT (..), runExceptT, throwError, withExceptT)
+import Control.Monad.IO.Class (liftIO)
 import Data.ByteString (ByteString)
 import Data.Foldable (toList)
 import Data.Maybe (isJust)
 import Eyrie hiding (Judged, Refusal, Signed (..), Standpoint (..), Trouble)
 
+import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
+import Eyrie.Sync qualified as Sync
 
-import Domain.Membership (PeerId)
+import Domain.Book.Step (judgedDirectory)
+import Domain.Book.Step.Directory (Page (OrganizationPage), notedOn)
+import Domain.Event (DomainEvent (MembershipEvent))
+import Domain.Membership (MembershipEvent (OrganizationCreated), PeerId)
 import Infrastructure.Lineage.Attesting
 import Infrastructure.Lineage.Envelope
 import Infrastructure.Lineage.KeyRing
@@ -74,7 +81,7 @@ answering desk (OpenLineage r _) peer hello send = runExceptT do
         RegisteredNow principal -> pure principal
         NotYetRegistered -> throwError (NotShared NotOneOfUs)
         NotServedNow -> throwError (NotShared NotServed)
-    map StorageNotice . warnings
+    (\done -> completed done \ws _ -> map StorageNotice ws)
         <$> withExceptT NotShared (ExceptT (respond r me them parcelLimit hello send))
 
 
@@ -84,6 +91,9 @@ answering desk (OpenLineage r _) peer hello send = runExceptT do
 -}
 receiving :: Desk -> Store -> OpenLineage -> ByteString -> IO (Either Trouble OpenLineage)
 receiving desk at lineage@(OpenLineage r _) bytes = runExceptT do
+    -- 付帯物を置く前に、送る側と同じ上限を確かめる。
+    when (BS.length bytes > limitBytes parcelLimit) $
+        throwError (NotShared (NotUnderstandable (Broken BadLength)))
     record <- maybe (throwError NoDeviceKey) pure (deskRecord desk)
     got <-
         withExceptT
@@ -95,28 +105,33 @@ receiving desk at lineage@(OpenLineage r _) bytes = runExceptT do
             )
     attached <- toList . attachedOnes <$> withExceptT NotAttached (ExceptT (attachedTo at))
     taken <- withExceptT KeysUnavailable (ExceptT (takeDelivered desk attached))
-    let
-        now = recordNow (imported (result got))
-    let
-        found = map findingNotice (findings (result got))
-    if Set.null taken
-        then
-            pure
-                ( noticed
-                    (noticesOf lineage)
-                    (OpenLineage now (map StorageNotice (warnings got) <> found))
-                )
-        else
-            ( \done ->
-                noticed
-                    (noticesOf lineage)
-                    ( OpenLineage
-                        (recordNow (result done))
-                        (map StorageNotice (warnings got <> warnings done) <> found)
-                    )
-            )
-                <$> withExceptT (NotShared . NotTaken) (ExceptT (importCommits now []))
+    outcome <-
+        liftIO (Sync.afterDelivery got (if Set.null taken then Sync.NoKeysAdded else Sync.KeysAdded))
+    updated <- completed outcome \ws delivery -> do
+        let
+            accepted received now =
+                noticed (noticesOf lineage) $
+                    OpenLineage now (map StorageNotice ws <> map findingNotice (findings received))
+        case delivery of
+            Sync.ReceivedOnly received -> pure (accepted received (recordNow (imported received)))
+            Sync.Rechecked received again -> pure (accepted received (recordNow again))
+            Sync.RecheckFailed _ failure -> throwError (NotShared (NotTaken failure))
+    if Map.null (recoveryConflicts updated)
+        then pure updated
+        else case updated of
+            OpenLineage updatedRecord _ -> case organizationOf (current updatedRecord) of
+                [org] -> ExceptT (reconsiderRecovery org desk at updated)
+                _ -> throwError InConflict
     where
+        organizationOf view =
+            Set.toList . Set.fromList $
+                [ org
+                | state <- case view of
+                    Agreed _ one -> [one]
+                    Conflicted conflict -> Map.elems (branches conflict)
+                , MembershipEvent (OrganizationCreated org _ _ _ _) <-
+                    notedOn (const True) OrganizationPage (judgedDirectory state)
+                ]
         isOurs record one =
             isJust (addressed one)
                 || not (Map.null (recoveryRecipients record [one]))

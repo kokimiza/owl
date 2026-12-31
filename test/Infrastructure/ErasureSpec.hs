@@ -29,11 +29,13 @@ import Application.Port.Evidence.RedactOriginal (RedactOriginalRequest (..))
 import Application.Port.Journal.CreateDraftJournal (CreateDraftJournalRequest (..))
 import Application.Port.Resolve.Reference (displayEvidenceIn)
 import Domain.Book hiding (createBook)
+import Domain.Book.Context (findUsableLocations)
 import Domain.Book.RedactionScope
     ( declaredValues
     , lastUsedOn
     )
 import Domain.LegalRule (LegalRuleCommand (AdoptRuleSet))
+import Domain.OriginalErasure (evidenceIsErased, pendingLocations, sealId, sealsOf)
 import Domain.Period.FiscalYear (FiscalYearId (..))
 import Domain.Redaction (RedactableValue (..), RedactionCommand (..))
 import Domain.Shared.Actor (declaredUser)
@@ -47,8 +49,12 @@ import Infrastructure.Lineage.OriginalErasure (recordPeerReceipt)
 import Infrastructure.Lineage.Recording (OpenLineage (..))
 import Infrastructure.OpenBook
 import Infrastructure.OpenBook.Session.Lineage (deskFor, recordFolder)
+import Interface.Catalog.Language (Language (Japanese))
+import Interface.Cli.Listing (Listing (EvidenceLocations))
+import Interface.Controller.Book.Listing (runListing)
 import Support.AppFixtures (draftRequest)
 import Support.ApprovalBook (accepted)
+import Support.Commands (said)
 import Support.Devices
 import Support.Fixtures (expectJust, lastOf, mkId, reason)
 import Support.Rules (bundledRules)
@@ -297,84 +303,173 @@ spec = describe "9.15.4 FR-RET-004 宣言した抹消の実体は、すべての
             holdsOf owner `shouldReturn` []
             inFiles owner `shouldReturn` False
             listQuarantine (deviceRoot owner) `shouldReturn` []
-    it "leaves the original in place, unreadable, until the other devices received the declaration" $
-        withThree \_ owner second third -> do
-            session <- open owner
-            let
-                file = deviceRoot owner <> "-input.pdf"
-                disk = deviceRoot owner <> "-disk"
-            createDirectoryIfMissing True disk
-            BS.writeFile file "PDF bytes"
-            (imported, key) <- importOriginal session disk file E.Invoice E.noDocumentFields >>= accepted
-            (classified, _) <-
-                runUseCase
-                    imported
-                    ( \env st ->
-                        commitCommands
-                            env
-                            st
-                            (WritePreservation (P.ClassifyEvidence key (Just (P.NonStatutoryReference, reason "控え"))) :| [])
-                    )
-                    >>= accepted
-            for_ [second, third] (synchronise owner)
-            evidence <- expectJust "the evidence" (E.findEvidence key (bookEvidence (openedState classified)))
-            storage <-
-                lastOf
-                    "the storage"
-                    [ locationStorage (locationInput l)
-                    | l <- findActiveLocationsOf key (bookStorage (openedState classified))
-                    ]
-            let
-                request = RedactOriginalRequest (displayEvidenceIn (bookEvidence (openedState classified)) key) "本人の求め"
-                redactIn book = redactOriginalFile book disk True evidence request >>= accepted
-                files = Set.fromList <$> listDirectory disk
-            let
-                archive = deviceRoot owner <> "-archive"
-                restored = deviceRoot owner <> "-restored"
-            createDirectoryIfMissing True archive
-            now <- getCurrentTime
-            backup <-
-                backupBook (deviceKeys owner) (deviceRoot owner) (devicePeer owner) archive now >>= accepted
-            before' <- files
-            Set.size before' `shouldBe` 1
-            redactIn classified >>= \case
-                RedactionWaiting saved holds -> do
-                    toList holds `shouldBe` awaiting [second, third]
-                    findActiveLocationsOf key (bookStorage (openedState saved)) `shouldBe` []
-                _ -> expectationFailure "not waiting"
-            files `shouldReturn` before'
-            locked <- open owner
-            readLocalOriginal locked disk key `shouldReturn` Nothing
-            -- 残っているファイルを見つけても、所在として登録し直せない
-            recordDiscoveredLocation locked key storage "anywhere" (E.contentHash evidence)
-                >>= (`shouldBe` True) . isLeft
-            for_ [second, third] (synchronise owner)
-            files `shouldReturn` before'
-            received <- open owner
-            redactIn received >>= \case
-                RedactionWaiting _ holds -> toList holds `shouldBe` awaitingSeal [second, third]
-                _ -> expectationFailure "deletion started before every peer received the seal"
-            files `shouldReturn` before'
-            for_ [second, third] (deliver id owner)
-            for_ [second, third] (recordErasureReceipt owner)
-            ready <- open owner
-            -- 封印前のバックアップには所在が残り、ディスクにもまだ実物がある。
-            _ <- restoreBook (deviceKeys owner) (backupPath backup) restored (devicePeer owner) >>= accepted
-            rolledBack <- open (owner {deviceRoot = restored})
-            findActiveLocationsOf key (bookStorage (openedState rolledBack)) `shouldSatisfy` (not . null)
-            readLocalOriginal rolledBack disk key `shouldReturn` Nothing
-            files `shouldReturn` before'
-            brokenKeys <- withoutSigningKeyOnce (openedKeys ready)
-            redactIn (ready {openedKeys = brokenKeys}) >>= \case
-                RedactionDone _ results -> map (isLeft . snd) results `shouldBe` [True]
-                _ -> expectationFailure "expected the completion proof to fail after deletion"
-            files `shouldReturn` Set.empty
-            retry <- open owner
-            redactIn retry >>= \case
-                RedactionDone _ results -> map (isRight . snd) results `shouldBe` [True]
-                _ -> expectationFailure "not recovered after completion proof retry"
-            files `shouldReturn` Set.empty
-            doesFileExist (disk </> "missing") `shouldReturn` False
+    for_ [True, False] \keepObligation ->
+        it
+            ( "keeps the original erased after resolving a concurrent obligation, keep obligation: "
+                <> show keepObligation
+            )
+            $ withThree \_ owner second third -> do
+                session <- open owner
+                let
+                    file = deviceRoot owner <> "-input.pdf"
+                    disk = deviceRoot owner <> "-disk"
+                createDirectoryIfMissing True disk
+                BS.writeFile file "PDF bytes"
+                (imported, key) <- importOriginal session disk file E.Invoice E.noDocumentFields >>= accepted
+                (classified, _) <-
+                    runUseCase
+                        imported
+                        ( \env st ->
+                            commitCommands
+                                env
+                                st
+                                (WritePreservation (P.ClassifyEvidence key (Just (P.NonStatutoryReference, reason "控え"))) :| [])
+                        )
+                        >>= accepted
+                for_ [second, third] (synchronise owner)
+                evidence <- expectJust "the evidence" (E.findEvidence key (bookEvidence (openedState classified)))
+                storage <-
+                    lastOf
+                        "the storage"
+                        [ locationStorage (locationInput l)
+                        | l <- findActiveLocationsOf key (bookStorage (openedState classified))
+                        ]
+                let
+                    request = RedactOriginalRequest (displayEvidenceIn (bookEvidence (openedState classified)) key) "本人の求め"
+                    redactIn book = redactOriginalFile book disk True evidence request >>= accepted
+                    files = Set.fromList <$> listDirectory disk
+                let
+                    archive = deviceRoot owner <> "-archive"
+                    restored = deviceRoot owner <> "-restored"
+                createDirectoryIfMissing True archive
+                now <- getCurrentTime
+                backup <-
+                    backupBook (deviceKeys owner) (deviceRoot owner) (devicePeer owner) archive now >>= accepted
+                before' <- files
+                Set.size before' `shouldBe` 1
+                redactIn classified >>= \case
+                    RedactionWaiting saved holds -> do
+                        toList holds `shouldBe` awaiting [second, third]
+                        findActiveLocationsOf key (bookStorage (openedState saved)) `shouldBe` []
+                    _ -> expectationFailure "not waiting"
+                files `shouldReturn` before'
+                locked <- open owner
+                readLocalOriginal locked disk key `shouldReturn` Nothing
+                -- 残っているファイルを見つけても、所在として登録し直せない
+                recordDiscoveredLocation locked key storage "anywhere" (E.contentHash evidence)
+                    >>= (`shouldBe` True) . isLeft
+                for_ [second, third] (synchronise owner)
+                files `shouldReturn` before'
+                received <- open owner
+                redactIn received >>= \case
+                    RedactionWaiting _ holds -> toList holds `shouldBe` awaitingSeal [second, third]
+                    _ -> expectationFailure "deletion started before every peer received the seal"
+                files `shouldReturn` before'
+                for_ [second, third] (deliver id owner)
+                for_ [second, third] (recordErasureReceipt owner)
+                ready <- open owner
+                -- 封印前のバックアップには所在が残り、ディスクにもまだ実物がある。
+                _ <- restoreBook (deviceKeys owner) (backupPath backup) restored (devicePeer owner) >>= accepted
+                rolledBack <- open (owner {deviceRoot = restored})
+                findActiveLocationsOf key (bookStorage (openedState rolledBack)) `shouldSatisfy` (not . null)
+                readLocalOriginal rolledBack disk key `shouldReturn` Nothing
+                files `shouldReturn` before'
+                brokenKeys <- withoutSigningKeyOnce (openedKeys ready)
+                redactIn (ready {openedKeys = brokenKeys}) >>= \case
+                    RedactionDone _ results -> map (isLeft . snd) results `shouldBe` [True]
+                    _ -> expectationFailure "expected the completion proof to fail after deletion"
+                files `shouldReturn` Set.empty
+                retry <- open owner
+                redactIn retry >>= \case
+                    RedactionDone _ results -> map (isRight . snd) results `shouldBe` [True]
+                    _ -> expectationFailure "not recovered after completion proof retry"
+                files `shouldReturn` Set.empty
+                doesFileExist (disk </> "missing") `shouldReturn` False
+                -- 完了の証明は通常の履歴と独立に伝わる。再送しても増えない。
+                for_ [second, third, second] (synchronise owner)
+                let
+                    proofs device = bookOriginalErasure . openedState <$> open device
+                final <- proofs owner
+                case sealsOf final of
+                    [seal] -> pendingLocations (sealId seal) final `shouldBe` []
+                    _ -> expectationFailure "expected one irreversible seal"
+                for_ [second, third] \device -> do
+                    receivedProof <- proofs device
+                    sealsOf receivedProof `shouldBe` sealsOf final
+                    evidenceIsErased key receivedProof `shouldBe` True
+                    for_ (sealsOf final) \seal -> pendingLocations (sealId seal) receivedProof `shouldBe` []
+                -- 古い控えに残る所在に同じ内容を戻しても、再公開しない。
+                for_ before' \name -> BS.writeFile (disk </> name) "PDF bytes"
+                obsolete <- open (owner {deviceRoot = restored})
+                readLocalOriginal obsolete disk key `shouldReturn` Nothing
+                recordDiscoveredLocation obsolete key storage "copy.pdf" (E.contentHash evidence)
+                    >>= (`shouldBe` True) . isLeft
+                -- 宣言前の帳簿から別の端末が保存義務を登録する。
+                let
+                    branch = second {deviceRoot = deviceRoot second <> "-restored"}
+                _ <-
+                    restoreBook (deviceKeys second) (backupPath backup) (deviceRoot branch) (devicePeer second)
+                        >>= accepted
+                earlier <- open branch
+                rules <- bundledRules
+                profile <- individualProfile 2027
+                let
+                    write book commands = fst <$> (runUseCase book (\env st -> commitCommands env st commands) >>= accepted)
+                registered <-
+                    write
+                        earlier
+                        ( WriteLegalRules (AdoptRuleSet rules)
+                            :| [ WriteTaxpayer
+                                    (Taxpayer.RegisterTaxpayer (mkId 901) (Taxpayer.TaxpayerInput "山田太郎" Nothing Taxpayer.JP))
+                               , WriteTaxpayer (Taxpayer.RecordPeriodProfile profile)
+                               ]
+                        )
+                updated <- write registered (WritePreservation (P.ClassifyEvidence key Nothing) :| [])
+                obligated <-
+                    write
+                        updated
+                        ( WritePreservation
+                            ( P.EstablishObligation
+                                (mkId 902)
+                                key
+                                (profilePeriod profile)
+                                (P.ObligationInput P.OtherDocuments (Just (utctDay now)) (Just True) Nothing)
+                            )
+                            :| []
+                        )
+                originalTip <- open owner >>= lastOf "erasure tip" . openedTips
+                otherTip <- lastOf "obligation tip" (openedTips obligated)
+                deliver id branch owner
+                let
+                    keep = if keepObligation then otherTip else originalTip
+                _ <-
+                    resolveConflict
+                        (deviceKeys owner)
+                        (deviceRoot owner)
+                        (devicePeer owner)
+                        (deviceActor owner)
+                        (devicePresence owner)
+                        keep
+                        "保存義務を確認"
+                        >>= accepted
+                for_ [branch, third] (synchronise owner)
+                for_ [owner, branch, third] \device -> do
+                    resolved <- open device
+                    let
+                        state = openedState resolved
+                    length (P.findObligationsOf key (bookPreservation state))
+                        `shouldBe` (if keepObligation then 1 else 0)
+                    sealsOf (bookOriginalErasure state) `shouldBe` sealsOf final
+                    findUsableLocations key state `shouldBe` []
+                    readLocalOriginal resolved disk key `shouldReturn` Nothing
+                    located <-
+                        runListing
+                            Japanese
+                            (deviceKeys device)
+                            (devicePeer device)
+                            (deviceRoot device)
+                            (EvidenceLocations (displayEvidenceIn (bookEvidence state) key))
+                    said located `shouldSatisfy` T.isInfixOf "分岐を選び直しても原本は戻りません"
     it "gives the value back when the branch without the declaration is kept" $
         withDescribed \_ owner second third redacting -> do
             first <- open owner

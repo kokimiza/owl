@@ -20,6 +20,8 @@ where
 import Data.Text (Text)
 import Data.Time.Clock (UTCTime)
 
+import Data.Set qualified as Set
+
 import Domain.Actor
     ( ActorId
     , ActorRole
@@ -107,6 +109,7 @@ actorViews state = case bookActors state of
 
 data InvitationProgress
     = AwaitingUse
+    | InvitationInactive
     | -- | 使われないまま期限を過ぎた
       Lapsed
     | Used
@@ -124,8 +127,8 @@ data InvitationView = InvitationView {
 
 
 -- | 利用者の招待の一覧（FR-ACT-009）。期限は、引数の時刻で見る。
-invitationViews :: UTCTime -> BookState -> [InvitationView]
-invitationViews now state =
+invitationViews :: UTCTime -> Set.Set InvitationId -> BookState -> [InvitationView]
+invitationViews now inactive state =
     [ InvitationView
         i
         (actorNameIn registry (invitationFor invitation))
@@ -134,6 +137,7 @@ invitationViews now state =
             InvitationUsed -> Used
             InvitationWithdrawnFor why -> WithdrawnFor why
             InvitationOpen
+                | Set.member i inactive -> InvitationInactive
                 | now < invitationExpiresAt invitation -> AwaitingUse
                 | otherwise -> Lapsed
         )

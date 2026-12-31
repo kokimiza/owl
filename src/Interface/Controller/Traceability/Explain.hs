@@ -17,10 +17,10 @@ import Data.Text qualified as T
 import Application.Port.Resolve.Error (RequestError (..))
 import Application.Port.Resolve.Reference
     ( resolveAccountAny
-    , resolveNodeRef
     , resolveReport
     , resolveTxId
     )
+import Application.Port.Resolve.Reference.Node (resolveNodeRef)
 import Domain.Book (TxHeader (..), bookReports)
 import Domain.Reporting (ReportRange (..))
 import Domain.Shared.Actor (declaredUser)

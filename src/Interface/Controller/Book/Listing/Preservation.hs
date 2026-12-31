@@ -107,7 +107,7 @@ evidenceLocations inquiry wanted = for (named inquiry (resolveEvidence (bookEvid
             ( \l -> (l,) . fmap Utf8.decodeUtf8Lenient <$> openLocator book (S.locationLocator (S.locationInput l))
             )
             (findUsableLocations i state)
-    pure (presentLocations lang state rows)
+    pure (presentLocations lang state i rows)
     where
         lang = inquiryLanguage inquiry
         book = inquiryBook inquiry

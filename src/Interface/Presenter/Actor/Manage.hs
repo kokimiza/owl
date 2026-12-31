@@ -108,6 +108,7 @@ presentInvitations lang = \case
                 (invitationViewActor view)
                 (progress view)
         progress view = case invitationViewProgress view of
+            InvitationInactive -> invitationInactiveText lang
             AwaitingUse -> invitationOpenText lang
             Lapsed -> invitationLapsedText lang
             Used -> invitationUsedText lang

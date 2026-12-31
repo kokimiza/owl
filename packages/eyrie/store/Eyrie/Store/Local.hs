@@ -29,9 +29,10 @@ import System.IO (withBinaryFile)
 import System.Win32.File (MoveFileFlag, flushFileBuffers, moveFileEx)
 import System.Win32.Types (withHandleToHANDLE)
 #else
+import Control.Exception (bracketOnError)
 import System.Directory (renameFile)
 import System.Posix.Files (createLink)
-import System.Posix.IO (OpenFileFlags, OpenMode (ReadOnly, WriteOnly), closeFd, defaultFileFlags, openFd)
+import System.Posix.IO (OpenFileFlags (creat, exclusive), fdToHandle, OpenMode (ReadOnly, WriteOnly), closeFd, defaultFileFlags, openFd)
 import System.Posix.Types (Fd)
 #endif
 #if defined(darwin_HOST_OS)
@@ -55,7 +56,7 @@ onDisk root =
     Files {
         readWhole = unlessMissing . BS.readFile . at
         , namesIn = fmap (maybe [] id) . unlessMissing . listDirectory . folderAt
-        , writeFresh = BS.writeFile . at
+        , writeFresh = writePrivate . at
         , syncFile = flushFile . at
         , giveName = \from to -> nameOnce (at from) (at to)
         , takeOver = \from to -> nameOver (at from) (at to)
@@ -71,6 +72,18 @@ onDisk root =
         folderAt = \case
             Within Top -> root
             other -> root </> roomName other
+
+
+-- 写しも正本も一時ファイルに書いてから名前を移す。作成時から所有者だけに許す。
+writePrivate :: FilePath -> BS.ByteString -> IO ()
+#if defined(mingw32_HOST_OS)
+writePrivate = BS.writeFile
+#else
+writePrivate path bytes = bracket acquire hClose (\h -> BS.hPut h bytes)
+    where
+        acquire = bracketOnError (openFd path WriteOnly flags) closeFd fdToHandle
+        flags = defaultFileFlags {creat = Just 0o600, exclusive = True}
+#endif
 
 
 unlessMissing :: IO a -> IO (Maybe a)

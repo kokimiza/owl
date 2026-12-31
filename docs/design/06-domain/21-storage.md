@@ -102,3 +102,11 @@ data EvidenceVerification = EvidenceVerification   -- 検証の記録（追記�
 - 保存先を変えても証憑 ID が変わらない。
 - 対応しない操作が成功として記録されない。
 - 保存義務が残る所在の削除が拒否される。
+
+### 所在が一つだけの原本（FR-STG-008、AC-124）
+
+`owl status` と `owl check` は、期間指定にかかわらず帳簿全体で、抹消されておらず有効な所在の記録が一つだけの原本を数える。0 件なら案内を出さない。これは所在の記録数であり、現時点の到達可否や保存義務の判定には用いない。検査の終了コードも変えない。
+
+1. `owl storage locate EVD` で所在を調べ、利用者が別の安全な保存先へ原本を複製する。OWL は自動で複製しない。
+2. 新しいフォルダなら `owl storage add local DIR` で登録し、返された保存先 ID を使う。登録済みなら `owl storage list` で ID を確かめる。
+3. `owl storage scan --storage ID --disk DIR` で複製の所在を記録する。全体のハッシュが一致して所在が増えると件数が減る。

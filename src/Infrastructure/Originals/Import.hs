@@ -35,7 +35,7 @@ import Infrastructure.Originals.Read
 import Infrastructure.Storage.Local
 import Infrastructure.Storage.S3 (getObject, httpTransport, putObject)
 import Infrastructure.Storage.Sealed (openOriginal, sealOriginal)
-import Infrastructure.Store.BookKey (currentDataKey, currentEvidenceKey, evidenceKeyAt, sealLocator)
+import Infrastructure.Store.BookKey (currentEvidenceKey, evidenceKeyAt, sealLocator)
 
 import Domain.Evidence qualified as E
 import Domain.Storage qualified as S
@@ -115,7 +115,7 @@ recordDiscoveredLocation b evidenceId storageId locator observed = runExceptT do
     if not (null existing)
         then pure b
         else do
-            key <- liftIO (currentDataKey b) >>= maybe (throwError KeyUnavailable) pure
+            key <- liftIO (currentEvidenceKey b) >>= maybe (throwError KeyUnavailable) pure
             sealed <-
                 liftIO (sealLocator key (TE.encodeUtf8 locator))
                     >>= maybe (throwError KeyUnavailable) pure
@@ -151,7 +151,7 @@ importOriginal b disk file kind fields = runExceptT do
     case E.findEvidenceByHash hash evidence of
         Just existing -> throwError (AlreadyRegistered (E.evidenceId existing))
         Nothing -> pure ()
-    key <- liftIO (currentDataKey b) >>= maybe (throwError KeyUnavailable) pure
+    key <- liftIO (currentEvidenceKey b) >>= maybe (throwError KeyUnavailable) pure
     storage (storageIO (createDirectoryIfMissing True disk))
     provider <- providerForDisk b disk
     candidates <- storage (storageIO (orphans disk evidence))
@@ -197,7 +197,7 @@ recordFetchedOriginalFile b disk evidenceId custodian bytes = runExceptT do
         maybe (throwError NoLocation) pure (E.findEvidence evidenceId (bookEvidence (openedState b)))
     let
         observed = E.hashContent bytes
-    key <- liftIO (currentDataKey b) >>= maybe (throwError KeyUnavailable) pure
+    key <- liftIO (currentEvidenceKey b) >>= maybe (throwError KeyUnavailable) pure
     storage (storageIO (createDirectoryIfMissing True disk))
     provider <- providerForDisk b disk
     let

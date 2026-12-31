@@ -19,6 +19,19 @@ spec = describe "parseLaunch" $ do
             `shouldSatisfy` T.isInfixOf "unknowncmd"
         usageText Japanese `shouldSatisfy` T.isInfixOf "owl export inspection [--format json|text]"
 
+    it "DR-042 labels experimental forms in help and error messages" $ do
+        let
+            forms lang prefix = filter (T.isInfixOf prefix) (T.lines (usageText lang))
+            marked = T.isSuffixOf "[試験的]"
+        forms Japanese "owl sandbox new" `shouldSatisfy` any marked
+        forms Japanese "owl tax return PERIOD" `shouldSatisfy` (\xs -> map marked xs == [False, True])
+        launchErrorText English (CommandUsage Explore) `shouldSatisfy` T.isInfixOf "[Experimental]"
+
+    it "FR-EYR-132 distinguishes listing and choosing a recovery from using a code" $ do
+        parseInvocation ["peer", "recover", "--choices"] `shouldBe` Right (RecoveryChoices "." Nothing)
+        parseInvocation ["peer", "recover", "--choose", "id"]
+            `shouldBe` Right (RecoveryChoices "." (Just "id"))
+        parseInvocation ["peer", "recover", "--choose"] `shouldBe` Left (CommandUsage Recover)
     describe "UX-001 UX-012 options the command does not use" do
         it "refuses an option the command accepts elsewhere but ignores here, instead of dropping it" do
             parseInvocation ["trace", "JE-12345678", "--depth", "3"] `shouldBe` Left (UnusedOption "--depth")

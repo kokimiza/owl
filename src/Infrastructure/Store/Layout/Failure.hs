@@ -13,6 +13,7 @@ where
 import Control.Exception (IOException, try)
 import Data.Data (Data)
 import Data.List (find, isInfixOf, isPrefixOf, stripPrefix)
+import Data.Text (Text)
 import Data.Time.Clock (UTCTime)
 import Data.UUID.Types (UUID)
 
@@ -36,6 +37,7 @@ data StoreError
       Unreadable FilePath String
     | -- | E-CRY-002：ファイルを読んで確かめるための鍵が、この端末にない（壊れた・差し替えられたとは限らない）
       KeyAbsent FilePath
+    | RecordKeysAbsent [Text]
     | -- | 帳簿の形式（@owl.toml@ の @book.format@）がこの OWL より新しい（DR-043）
       UnsupportedFormat FilePath Int
     | -- | 正本があるのに帳簿の識別（@owl.toml@）がない

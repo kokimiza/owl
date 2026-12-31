@@ -18,7 +18,7 @@ data Application permission event state violation = Application
 
 すべて純粋な関数で、どの入力にも値を返すこと（FR-EYR-065）。`step`には、3.7節の並べ替えの性質も求める。例外を投げたら、開くときは`CallbackThrew`、書くときは`CallbackRaised`を返し、何も書かない。ただし、状態の奥に遅延した例外までは捕まえられない。状態の欄は正格にする。
 
-`decodeEvent`は、抹消できる値を参照で受け取る。中身を渡さない理由は4.5節にある。イベントを書くときは、型の名前と版を付けた文書（`Draft`）を渡す。eyrieがそれを`decodeEvent`で読み直してから採否を決めるので、書いたものと読めるものが食い違わない。連名で署名する主体と、その`Signer`は、`Draft`の`besides`と`Choice`の`agreeing`に渡す。`besides`では、同じコミットで登録する主体を`EnrolledHere`とイベントの番号で指す。パスキーのように人の操作が要るものは、同じコミットのダイジェストに、著者に続けて署名する。
+`decodeEvent`は、抹消できる値を参照で受け取る。中身を渡さない理由は4.5節にある。イベントを書くときは、型の名前と版を付けた文書（`Draft`）を渡す。eyrieがそれを`decodeEvent`で読み直してから採否を決めるので、書いたものと読めるものが食い違わない。連名で署名する主体と、その`Signer`は、追記なら`cosign`、解決なら`Choice`の`agreeing`に渡す。追記では、同じコミットで登録する主体を`EnrolledHere`とイベントの番号で指す。パスキーのように人の操作が要るものは、同じコミットのダイジェストに、著者に続けて署名する。
 
 `digests`には`standardDigests`を渡す。中身は公開しないので、利用側が弱い方式を足すことはできない。試験だけが、二つ目の方式を足す。
 
@@ -58,17 +58,47 @@ data Signer = Signer
 
 `RecordKey`は`Show`を持たない。失敗の値に、鍵・本文・イベントの中身を入れない（FR-EYR-097）。
 
+`Eyrie.Definition` から `draft` と `cosign` を使う。本文は空にできない。付随情報がなければ `Null` を渡す。
+
+```haskell
+import Eyrie
+import Eyrie.Definition (draft, cosign)
+
+proposed events approver signer =
+    cosign (Enrolled approver) signer (draft events Null)
+```
+
+`cosign` を重ねて同じ登録を二度指定すると `Left (DuplicateSigner …)` を返す。ここまでの構築は純粋で、署名は実際の書込み時に求める。
+
+イベントを定義するときは `Eyrie.Definition` を修飾して読み込む。規則とイベントの解釈を渡す。標準のダイジェストを使い、検証済みの写しは明示した場合だけ作る。
+
+```haskell
+import Eyrie.Definition qualified as D
+
+ledger = D.application rules D.Definition
+    { D.decodeEvent = decode
+    , D.controlOf = control
+    , D.reliesOn = requiredPermissions
+    , D.erases = erasedReferences
+    , D.checkSignature = verify
+    }
+```
+
+通帳の実例では `D.withCodec fastActs` を適用する。符号化を指定する場合は通常の復号と同じイベントを返すことを試験する。
+
 ## 7.2 開いた記録
 
 ```haskell
-withRecord        :: Depth -> Application … -> Custody -> Store
+bindRecord        :: Application … -> Custody -> Store -> Binding …
+withRecord        :: Depth -> Binding …
                   -> (forall s. Done (Record s …) -> IO a) -> IO (Either OpenFailure a)
-withNewRecord     :: Application … -> Custody -> Store -> RecordName -> Int -> Signer -> Draft
+withNewRecord     :: Binding … -> RecordName -> Founder -> Draft
                   -> (forall s. Done (Record s …) -> IO a) -> IO (Either (AppendFailure …) a)
 withAdoptedRecord :: Application … -> Custody -> Store -> RecordName -> CommitId -> [ByteString]
                   -> (forall s. Done (Imported s …) -> IO a) -> IO (Either AdoptFailure a)
 
-data Done a = Done { result :: a, warnings :: [Warning] }
+data Done a
+completed :: Done a -> ([Warning] -> a -> b) -> b
 
 position   :: Record s … -> Set (CommitRef s)             -- 採用された先端
 locate     :: Record s … -> CommitId -> Maybe (CommitRef s) -- この記録にあれば、参照にする
@@ -111,6 +141,30 @@ data Judgement s violation
 
 `reading`は、競合を一つの状態に見せかけない。`Agreed`でなければ、状態を取り出せない（FR-EYR-052）。
 
+### 一度だけ使える主体の選択
+
+`withRecordChoosing depth binding choose visit` は選択のない規則で開き、`choose` に主体ごとの候補を渡す。返すのは選択した主体とコミットの対応だけ。空ならそのまま、選択があれば同じ読取り結果から採否を計算し直す。`Eyrie.Access.selectedUses` で適用した選択を確認する。
+
+候補外は `OutsideCandidates`、控えを読めなければ `SelectionReadFailed`、開けなければ `SelectionOpenFailed`。既に選択を指定した規則は `AlreadySelected` で断る。失敗までに出た警告も返す。選択は履歴に書かない。
+
+### 指定した時点の権限と鍵
+
+`Eyrie.Access` の `authorityAt record ref` は指定したコミットでの権限を返す。追記時に改めて検査する。`keyNameAt record ref` は送れる封筒の鍵名を返す。封筒を渡せない場合は `WithheldEnvelope`、読めない場合は `UnreadableHeader`、鍵名が一致しない場合は `DifferentKeys` を返す。
+
+### 履歴の範囲
+
+`Range s permission` は構築子を隠す。通帳で前回の確認点 `base` から今回の `top` までに増えた採用コミットを数える例。
+
+```haskell
+history r top base =
+    foldCommits r (excluding (Set.singleton base) (ancestorsOf (top :| [])))
+        (\n j -> if isAdopted (judgedAs j) then n + 1 else n) (0 :: Int)
+```
+
+`ancestorsOf` は指定点自身を含む。複数の点なら祖先の和集合を取る。`rangeFrom` は集合を受け取り、空なら対象は空。`rangeTips` は指定点を返す。`wholeRange` は除外された記録も含める。`excluding` は指定点とその祖先を差し引き、`matching` は足跡の条件を追加する。繰り返し指定すると除外は和集合、条件は論理積になる。読めなければ `Left Misread` を返す。
+
+`current record` は採用された先端を合わせた状態を返す。競合した場合は枝ごとの状態を返す。`problems record` は読めなかった記録を示す。合意していても別に確認する。`completed done use` は警告の一覧と結果をこの順で `use` に渡す。
+
 ## 7.3 変える操作
 
 ```haskell
@@ -152,13 +206,21 @@ finishErasure :: Record … -> IO (Done (Record …))
 
 非同期例外は、そのまま伝える（FR-EYR-066）。
 
+### 鍵を取り込んだ後の再検査
+
+`Eyrie.Sync` の `afterDelivery got delivery` には、受信成功時の `Done (Received …)` と、端末に鍵を取り込んだ結果を渡す。鍵が増えなければ `NoKeysAdded` で `ReceivedOnly` を返す。`KeysAdded` なら保留を再検査する。`Rechecked received again` では両方の採否変更を確認し、`recordNow again` から続ける。`RecheckFailed received failure` の場合は受信済みの結果を確認してから復旧する。警告は発生順に `completed` で受け取る。
+
 ## 7.4 使う側から見た例
 
 ```haskell
-withRecord Compared ledger custody store \(Done record warnings) ->
-    case Set.toList (position record) of
-        [head] -> append record head now signer withdrawal >>= either explain done
-        _      -> mergeHeads record now >>= …
+withRecord Compared (bindRecord ledger custody store) \opened ->
+    completed opened \warnings record -> do
+        reportWarnings warnings
+        case problems record of
+            p : ps -> reportIncomplete (p : ps)
+            [] -> case current record of
+                Conflicted conflict -> explainConflict conflict
+                Agreed _ state -> showState state
 ```
 
 試験用の応用は、口座の入出金だけの小さなものにする。登録・失効・消し込み・締めを持ち、OWLに頼らずに3章のすべてを試せるようにする。公開の条件である「OWL以外の、小さな応用」（要件定義書10.4節）を兼ねる。

@@ -1,8 +1,6 @@
 {- | 同期の受け渡しの実装（設計書 9.11、eyrie 設計書 11.5・11.10）。
 
-記録のある帳簿では、挨拶と伝文でやり取りする。hushway は中身を見ない。
-記録のない旧帳簿では、今までのオブジェクトと Manifest のやり取りを使う。
-どちらの経路でも、失効した相手には一覧・告知・原本・伝文を渡さず、接続を切る。
+帳簿の記録を挨拶と伝文でやり取りする。失効した相手には一覧・告知・原本・伝文を渡さず、接続を切る。
 要求には、必ず要求した相手が付いている。
 -}
 module Infrastructure.Sync.Handler
@@ -15,13 +13,23 @@ module Infrastructure.Sync.Handler
     )
 where
 
-import Control.Concurrent (forkIO, threadDelay)
-import Control.Monad (void, when)
+import Control.Concurrent (forkIOWithUnmask, threadDelay)
+import Control.Concurrent.MVar
+    ( MVar
+    , isEmptyMVar
+    , modifyMVarMasked_
+    , newEmptyMVar
+    , newMVar
+    , putMVar
+    , readMVar
+    )
+import Control.Exception (finally)
+import Control.Monad (filterM, void, when)
 import Data.ByteString (ByteString)
+import Data.Foldable (traverse_)
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
 import Data.Maybe (isJust, isNothing)
 import Eyrie (ShareFailure (..), Warning (ErasureUnchecked), commitIdBytes, localStore, summary)
-import System.Directory (doesDirectoryExist)
 
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
@@ -30,9 +38,8 @@ import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
 import Steady.Hash qualified as Hash
 
-import Domain.Book (TxHeader (..), bookMembership)
+import Domain.Book (bookMembership)
 import Domain.Book.Merge (mergeWaitMicrosFor)
-import Domain.Event (DomainEvent (..))
 import Domain.Membership
     ( currentMember
     , findAllMembers
@@ -55,25 +62,14 @@ import Infrastructure.Lineage.Recording
     , noticed
     , noticesOf
     )
-import Infrastructure.Membership (isCurrentPeer)
 import Infrastructure.OpenBook.Session (OpenBook (..), openBook)
 import Infrastructure.OpenBook.Session.Lineage (deskFor, lineageIn, noticeChecks, recordFolder)
 import Infrastructure.Store.Identity (loadIdentity)
 import Infrastructure.Store.Layout (withLock)
-import Infrastructure.Store.Manifest (manifestAnnouncement)
 import Infrastructure.Sync.Handler.Evidence
 import Infrastructure.Sync.Handler.Lease
 import Infrastructure.Sync.Handler.Piece
-import Infrastructure.Sync.Store
-    ( manifestReply
-    , mergeIfPossible
-    , mergeInTurn
-    , receiveManifestReply
-    , receiveObject
-    , syncObjectBytes
-    )
-
-import Infrastructure.Sync.Store qualified as SyncStore
+import Infrastructure.Sync.Store (mergeIfPossible)
 
 
 -- | mDNS に載せる不透明な組織の値。組織 ID そのものは載せない（9.10.1）。
@@ -94,19 +90,20 @@ data ExchangeState = ExchangeState {
     heldNotices :: IORef [Notice]
     , exchangeGeneration :: IORef Int
     , settlingScheduled :: IORef Bool
+    , settlingWorkers :: MVar [MVar ()]
     }
 
 
 bookSyncHandler :: KeyStore -> FilePath -> UUID.UUID -> Actor -> IO SyncHandler
 bookSyncHandler keys root peer actor = do
-    state <- ExchangeState <$> newIORef [] <*> newIORef 0 <*> newIORef False
+    state <- ExchangeState <$> newIORef [] <*> newIORef 0 <*> newIORef False <*> newMVar []
     pure
         SyncHandler {
-            syncInventory = inventoryFor state
-            , syncObject = objectFor
-            , syncManifest = manifestFor
-            , syncReceived = receivedObject
-            , syncReceivedManifest = receivedManifest
+            syncInventory = \from -> ([],) <$> maybe (pure False) refused from
+            , syncObject = \from _ -> (Nothing,) <$> refused from
+            , syncManifest = \from -> (Nothing,) <$> refused from
+            , syncReceived = \from _ _ -> refused from
+            , syncReceivedManifest = \from _ -> refused from
             , syncGreeting = greetingFrom state
             , syncParcel = parcelFrom state
             , syncEvidence = serveEvidence keys root peer actor
@@ -117,35 +114,24 @@ bookSyncHandler keys root peer actor = do
             , syncAnnouncement = announcement
             , syncLeaseAnnounced = receiveLease keys root peer actor
             , syncNotices = noticeChecks <$> readIORef (heldNotices state)
-            , syncSettled = settled
+            , syncSettled = const (pure True)
+            , syncDrain = readMVar (settlingWorkers state) >>= traverse_ readMVar
             }
     where
-        recorded = doesDirectoryExist (recordFolder root)
-
-        -- 記録のある帳簿を開く。開けなければ 'Nothing'（古い保存には落とさない）。
         openedRecord = do
-            present <- recorded
-            if not present
-                then pure Nothing
-                else do
-                    identity <- loadIdentity root
-                    lineage <- lineageIn keys peer root False
-                    pure case (identity, lineage) of
-                        (Right (Just book), Right (Just (held, chronicle, _))) ->
-                            Just (book, held, chronicle)
-                        _ -> Nothing
+            identity <- loadIdentity root
+            lineage <- lineageIn keys peer root False
+            pure case (identity, lineage) of
+                (Right (Just book), Right (Just (held, chronicle, _))) ->
+                    Just (book, held, chronicle)
+                _ -> Nothing
 
-        -- 相手に渡してよいか。登録が写しにない相手は、失効した相手とは分ける。
-        refused peer' = do
-            present <- recorded
-            if present
-                then do
-                    opened <- openedRecord
-                    pure case opened of
-                        Just (_, OpenLineage r _, _) ->
-                            registrationOf r (Id peer') == NotServedNow
-                        Nothing -> True
-                else not <$> isCurrentPeer keys root peer peer'
+        -- 登録が写しにない相手は、失効した相手とは分ける。
+        refused peer' = refusedIn peer' <$> openedRecord
+
+        refusedIn peer' = \case
+            Just (_, OpenLineage r _, _) -> registrationOf r (Id peer') == NotServedNow
+            Nothing -> True
 
         accumulate state more =
             atomicModifyIORef' (heldNotices state) \held ->
@@ -157,9 +143,8 @@ bookSyncHandler keys root peer actor = do
 
         -- 認証が済んだ相手・更新を告知した相手へ、挨拶を送る。失効した相手には送らない。
         greetingFor peer' = do
-            cut <- refused peer'
             opened <- openedRecord
-            case (cut, opened) of
+            case (refusedIn peer' opened, opened) of
                 (False, Just (book, held, _)) ->
                     either (const Nothing) Just
                         <$> greeting (deskFor keys peer book) held
@@ -200,9 +185,8 @@ bookSyncHandler keys root peer actor = do
 
         -- 伝文を受け取る。失効した相手からは受け取らず、接続を切る。
         parcelFrom state from bytes = do
-            cut <- refused from
             opened <- openedRecord
-            case (cut, opened) of
+            case (refusedIn from opened, opened) of
                 (True, _) -> pure True
                 (_, Nothing) -> pure False
                 (_, Just (book, held, _)) -> do
@@ -232,7 +216,13 @@ bookSyncHandler keys root peer actor = do
                 atomicModifyIORef' (exchangeGeneration state) \n -> (n + 1, n + 1)
             already <-
                 atomicModifyIORef' (settlingScheduled state) \scheduled -> (True, scheduled)
-            when (not already) $ void $ forkIO (waitThenSettle state generation)
+            -- 待ちが解けた後、統合中にも次の待ちが始まる。実行中の分も追跡する。
+            when (not already) $ modifyMVarMasked_ (settlingWorkers state) \workers -> do
+                active <- filterM isEmptyMVar workers
+                done <- newEmptyMVar
+                void $ forkIOWithUnmask \unmask ->
+                    unmask (waitThenSettle state generation) `finally` putMVar done ()
+                pure (done : active)
 
         waitThenSettle state generation = do
             wait <- mergeWait
@@ -289,95 +279,20 @@ bookSyncHandler keys root peer actor = do
             where
                 unId (Id u) = u
 
-        -- 自端末の更新の告知。記録があれば、持っている記録の件数と要約を使う。
+        -- 自端末の更新の告知には、持っている記録の件数と要約を使う。
         announcement = do
-            present <- recorded
-            if not present
-                then manifestAnnouncement keys root peer
-                else do
-                    opened <- openedRecord
-                    pure case opened of
-                        Just (_, OpenLineage r _, _) ->
-                            let
-                                held = summary r
-                            in
-                                Just
-                                    ( fromIntegral (Set.size held)
-                                    , BA.convert
-                                        ( Hash.hashWith
-                                            Hash.SHA256
-                                            (BS.concat (map commitIdBytes (Set.toAscList held)))
-                                        )
-                                    )
-                        Nothing -> Nothing
-
-        -- 在庫の一覧。記録のある帳簿では、旧い一覧を渡さない。失効した相手には渡さず、切る。
-        inventoryFor _ from = do
-            present <- recorded
-            cut <- maybe (pure False) refused from
-            if present || cut
-                then pure ([], cut)
-                else (,False) <$> SyncStore.syncInventory root
-
-        objectFor from objectId = do
-            present <- recorded
-            cut <- refused from
-            if present || cut
-                then pure (Nothing, cut)
-                else (,False) <$> syncObjectWithPriority keys root peer actor objectId
-
-        manifestFor from = do
-            present <- recorded
-            cut <- refused from
-            if present || cut
-                then pure (Nothing, cut)
-                else (,False) <$> manifestReply keys root peer from
-
-        receivedObject from objectId body = do
-            present <- recorded
-            cut <- refused from
-            when (not present && not cut) $
-                void (receiveObject keys root peer from objectId body)
-            pure cut
-
-        receivedManifest from body = do
-            present <- recorded
-            cut <- refused from
-            when (not present && not cut) $
-                void (receiveManifestReply keys root peer from body)
-            pure cut
-
-        -- 記録のある帳簿の統合は、伝文の後の待ちで行う。旧帳簿は今までの巡で統合する。
-        settled quiet = do
-            present <- recorded
-            if present then pure True else mergeInTurn keys root peer quiet
-
-
-{- | 転送するオブジェクトと、その優先クラス（9.11.5）。
-構成員の変更・利用者の構成の変更を含む Tx は優先する。鍵の更新は
-Envelope の鍵の版で表れ Tx には現れないため、ここでは構成員の変更だけを見る。
--}
-syncObjectWithPriority
-    :: KeyStore -> FilePath -> UUID.UUID -> Actor -> UUID.UUID -> IO (Maybe (Bool, ByteString))
-syncObjectWithPriority keys root peer actor objectId = do
-    bytes <- syncObjectBytes root objectId
-    case bytes of
-        Nothing -> pure Nothing
-        Just body -> do
-            opened <- openBook keys peer actor root
-            let
-                priority = case opened of
-                    Right b ->
-                        any
-                            ( \(header, events) ->
-                                txId header == Id objectId
-                                    && any isPriorityEvent events
+            opened <- openedRecord
+            pure case opened of
+                Just (_, OpenLineage r _, _) ->
+                    let
+                        held = summary r
+                    in
+                        Just
+                            ( fromIntegral (Set.size held)
+                            , BA.convert
+                                ( Hash.hashWith
+                                    Hash.SHA256
+                                    (BS.concat (map commitIdBytes (Set.toAscList held)))
+                                )
                             )
-                            (openedTxHistory b)
-                    Left _ -> False
-            pure (Just (priority, body))
-    where
-        isPriorityEvent = \case
-            MembershipEvent _ -> True
-            ActorEvent _ -> True
-            _ -> False
+                Nothing -> Nothing

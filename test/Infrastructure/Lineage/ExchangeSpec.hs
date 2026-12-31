@@ -5,11 +5,13 @@
 module Infrastructure.Lineage.ExchangeSpec (spec) where
 
 import Control.Monad (foldM, when)
+import Data.ByteArray.Encoding (Base (Base16), convertToBase)
 import Data.ByteString (ByteString)
 import Data.Foldable (for_, toList, traverse_)
 import Data.IORef
 import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
 import Data.Text (Text)
+import Data.Text.Encoding (decodeUtf8)
 import Data.Time.Clock (addUTCTime)
 import Data.Word (Word64)
 import Eyrie hiding (Choice (..), Judged, Refusal, Standpoint (..), Trouble)
@@ -39,6 +41,9 @@ import Infrastructure.Lineage.KeyRing
 import Infrastructure.Lineage.Recording
 import Infrastructure.Lineage.RecoveryKey
 import Infrastructure.Membership (ensurePeerKeys)
+import Infrastructure.OpenBook.Peers (RecoveryUse (..), recoveryUses)
+import Infrastructure.OpenBook.Session.Lineage (missingRecordKeyNames)
+import Infrastructure.Store.Identity (saveIdentityWithOrganization)
 import Support.AppFixtures
 import Support.Fixtures
 import Support.Lineage
@@ -204,6 +209,56 @@ oldPhone = mkId 704
 
 spec :: Spec
 spec = describe "Infrastructure.Lineage.Exchange" do
+    it "FR-EYR-132 同じ復旧の鍵を並行して使った二台は自分の選択を保ち、選び直せる" $
+        withDevices [(laptop, Owner), (tablet, Bookkeeper), (oldPhone, Bookkeeper)] \made first' devices -> do
+            second <- lastOf "二台目" (take 1 devices)
+            let
+                use device peer = do
+                    nextCode <- newRecoveryCode
+                    nextKey <- newRecoveryKey
+                    let
+                        statement = (saying (revoking peer)) {through = Recovering (recovery made) nextCode nextKey}
+                    recorded <-
+                        recordIn (own device) (localStore (place device)) (book device) statement >>= expectRight "失効"
+                    pure device {book = recorded}
+                tips (OpenLineage r _) = adoptedHeads (calculated r)
+                rejected (OpenLineage r _) =
+                    [p | Unauthorised reasons <- Map.elems (judgements (calculated r)), NotChosen p _ <- toList reasons]
+                reopen device = openLineage (organization made) (own device) (localStore (place device)) >>= expectRight "開く"
+            a <- use first' tablet
+            b <- use second oldPhone
+            (left, right) <- swapping a b
+            tips (book left) `shouldBe` tips (book a)
+            tips (book right) `shouldBe` tips (book b)
+            reopened <- reopen left
+            tips reopened `shouldBe` tips (book a)
+            noticesOf reopened `shouldContain` [RecoveryDiverged]
+            withTempDir \bookRoot -> do
+                let
+                    Id peer = deskPeer (own a)
+                    uses = recoveryUses (deskStore (own a)) peer bookRoot
+                copyDirectory (place left) (bookRoot </> "record")
+                saveIdentityWithOrganization bookRoot (deskBook (own a)) (Just (organization made))
+                listed <- uses Nothing >>= expectRight "並行した復旧の一覧"
+                length listed `shouldBe` 2
+                length (filter recoverySelected listed) `shouldBe` 1
+                candidate <- lastOf "別の使用" (filter (not . recoverySelected) listed)
+                _ <- uses (Just (recoveryId candidate)) >>= expectRight "使用を選び直す"
+                confirmed <- uses Nothing >>= expectRight "選び直した後の一覧"
+                map recoveryId (filter recoverySelected confirmed) `shouldBe` [recoveryId candidate]
+
+            principal <- lastOf "使用した主体" (rejected reopened)
+            chosen <- lastOf "二台目の記録" (Set.toList (tips (book b)))
+            changed <-
+                chooseRecovery (organization made) (own a) (localStore (place a)) principal chosen
+                    >>= expectRight "選び直し"
+            tips changed `shouldBe` tips (book b)
+    it "FR-SYN-006 伝文が上限を1バイトでも超えたら取り込む前に断る" $
+        withDevices [(laptop, Owner)] \_ phone' _ -> do
+            let
+                oversized = BS.replicate (limitBytes parcelLimit + 1) 0
+            refused <- receiving (own phone') (localStore (place phone')) (book phone') oversized
+            either show (const "受け取った") refused `shouldBe` "NotShared (NotUnderstandable (Broken BadLength))"
     it "FR-MEM-005 分かれた二台が、それぞれ失効と鍵の更新をしても、渡し合えばどちらも両方を読める" $
         withDevices [(laptop, Owner), (tablet, Bookkeeper), (oldPhone, Bookkeeper)] \_ phone' devices -> do
             second <- lastOf "二台目" (take 1 devices)
@@ -297,10 +352,13 @@ spec = describe "Infrastructure.Lineage.Exchange" do
             waited <- gives here second
             headsOf (book waited) `shouldBe` headsOf (book second)
             lackedKeys (book waited) `shouldBe` new
+            missingRecordKeyNames (book waited)
+                `shouldBe` map (decodeUtf8 . convertToBase Base16 . keyNameBytes) (Set.toAscList new)
             again <- settles here
             late <- gives again waited
             headsOf (book late) `shouldBe` headsOf (book here)
             lackedKeys (book late) `shouldBe` Set.empty
+            missingRecordKeyNames (book late) `shouldBe` []
 
     it "FR-MEM-005 ほかの端末あての封筒が足りなければ、鍵を持つ端末が、受け取った後に作る" $
         withDevices [(laptop, Owner), (tablet, Bookkeeper)] \_ phone' devices -> do

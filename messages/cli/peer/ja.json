@@ -71,7 +71,7 @@
   "roleChanged": {
     "text": "{peer} の役割を変更しました（Membership Epoch {epoch} から有効）。"
   },
-  "revoked": {
+  "reviewInvitations":{"text":"ほかの端末が発行した未使用の招待があります。owl actor withdraw INVITATION --reason REASON で取り消すことを勧めます。"},"revoked": {
     "text": "{peer} を失効させ（Membership Epoch {epoch} から有効）、データ暗号化鍵を更新しました。その端末に既にある記録は遠隔では消せません。今後の記録は、その端末では復号できない鍵で暗号化されます。"
   },
   "peerNotFound": {

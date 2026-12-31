@@ -14,6 +14,8 @@ import Haraglide.TH (defaultSettings, haraglideDispatcher, settingsBaseLocale, s
 
 import Interface.Catalog.Language (Language, localeOf)
 
+import Interface.Catalog.Failure qualified as Failure
+
 
 $( haraglideDispatcher
     defaultSettings {
@@ -46,7 +48,10 @@ data MaintenanceMessage
       SeenUnreadable
     | AttestationSkippedMessage
     | AttestationFailedMessage
+    | MissingRecordKey Text
     | EnvelopesUndeliveredMessage
+    | RecoveryChoiceUnconfirmedMessage
+    | RecoveryDivergedMessage
     | StorageWarningMessage
     | -- | 中断で残った一時ファイル
       Leftover Text
@@ -77,6 +82,7 @@ data MaintenanceMessage
       RestoredNotTheSame Int Int
     | RegisterBeforeSync
     | RestoredAwaitingKeysMessage Text Int
+    | SyncBeforeBackup
     | BookUnreadable
     | NotABookFolder Text
     | AlreadyThere Text
@@ -107,7 +113,10 @@ maintenanceText lang = \case
     SeenUnreadable -> seenUnreadable loc
     AttestationSkippedMessage -> attestationSkipped loc
     AttestationFailedMessage -> attestationFailed loc
+    MissingRecordKey name -> Failure.failureText lang (Failure.RecordKeyMissing name)
     EnvelopesUndeliveredMessage -> envelopesUndelivered loc
+    RecoveryChoiceUnconfirmedMessage -> recoveryChoiceUnconfirmed loc
+    RecoveryDivergedMessage -> recoveryDiverged loc
     StorageWarningMessage -> storageWarning loc
     Leftover path -> leftover loc path
     RemoveLeftovers -> removeLeftovers loc
@@ -128,6 +137,7 @@ maintenanceText lang = \case
     RestoredNotTheSame got wanted -> restoredNotTheSame loc got wanted
     RegisterBeforeSync -> registerBeforeSync loc
     RestoredAwaitingKeysMessage dir objects -> restoredAwaitingKeys loc dir objects
+    SyncBeforeBackup -> syncBeforeBackup loc
     BookUnreadable -> bookUnreadable loc
     NotABookFolder path -> notABookFolder loc path
     AlreadyThere path -> alreadyThere loc path
