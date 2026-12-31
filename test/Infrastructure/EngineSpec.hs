@@ -32,7 +32,14 @@ import Domain.Shared.Id (Id (..))
 import Domain.Storage.Discovery (LeaseScope (..), mkDiscoveryLease)
 import Infrastructure.Engine
 import Infrastructure.Ipc.Message
-import Infrastructure.OpenBook (Failure, OpenBook, openBook, runUseCase)
+import Infrastructure.OpenBook
+    ( Failure
+    , OpenBook
+    , newRecoveryCode
+    , openBook
+    , prepareBook
+    , runUseCase
+    )
 import Infrastructure.Storage.Discovery (recordLeaseAnnouncement, signLeaseAnnouncement)
 import Infrastructure.Sync.Handler (bookSyncHandler)
 import Query.NetworkPulse
@@ -244,13 +251,13 @@ spec = do
                                 _ <- expectSeen bobSeen "bob authenticated alice" \case
                                     Heard (Authenticated _ p) -> Just p
                                     _ -> Nothing
-                                -- 帳簿の作成（Manifest の 1 番）
+                                -- 帳簿の作成（記録の 1 番）
                                 created <- recorded =<< runUseCase' book (\env st -> createBook env st createRequest)
                                 expectSeen bobSeen "bob heard the first record" \case
                                     Heard (GossipHeard _ origin n) -> Just (origin, n)
                                     _ -> Nothing
                                     >>= (`shouldBe` (peerA, 1))
-                                -- 取引の記録（Manifest の 2 番）
+                                -- 取引の記録（記録の 2 番）
                                 _ <- recorded =<< runUseCase created \env st -> recordTransaction env st purchase
                                 expectSeen bobSeen "bob heard the second record" \case
                                     Heard (GossipHeard _ origin n) -> Just (origin, n)
@@ -363,8 +370,9 @@ runUseCase'
     -> (CommandEnv -> BookState -> Either AppError (Committed r))
     -> IO (Either Failure (OpenBook, r))
 runUseCase' book useCase = do
-    initializeTestBook peerA book
-    openBook testKeys peerA (declaredUser "owner") book >>= either (fail . show) (`runUseCase` useCase)
+    blank <- openBook testKeys peerA (declaredUser "owner") book >>= either (fail . show) pure
+    code <- newRecoveryCode
+    prepareBook blank code >>= either (fail . show) (`runUseCase` useCase)
 
 
 recorded :: Either Failure (OpenBook, r) -> IO OpenBook

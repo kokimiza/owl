@@ -11,7 +11,6 @@ import Data.Functor ((<&>))
 import Data.Maybe (isJust)
 import Data.Time.Clock (getCurrentTime)
 import Data.UUID.Types (UUID)
-import System.Directory (doesDirectoryExist)
 
 import Domain.Book (BookId, bookMembership)
 import Domain.Membership
@@ -23,9 +22,8 @@ import Infrastructure.Ipc.Message (exporterBytes)
 import Infrastructure.Lineage.Chronicle (Chronicle (..))
 import Infrastructure.Membership.Joined
 import Infrastructure.Membership.Proof
-import Infrastructure.OpenBook.Session.Lineage (lineageIn, recordFolder)
+import Infrastructure.OpenBook.Session.Lineage (lineageIn)
 import Infrastructure.Store.Identity (loadIdentity)
-import Infrastructure.Store.Tx (StoredBook (..), loadBook)
 
 
 {- | Membership に基づく認証。証明のたびに帳簿を読み直す（失効をすぐ反映する）。
@@ -68,33 +66,6 @@ currentMembership keys root peer = do
                 else do
                     now <- getCurrentTime
                     fmap (\(org, joined) -> (book, org, joined)) <$> loadJoinedMembership keys root peer now book
-        _ -> do
-            -- 記録があるのに読めないときは、古い保存の構成員で認証しない。
-            -- 失効が古い情報で判定されるため
-            recorded <- doesDirectoryExist (recordFolder root)
-            if recorded
-                then pure Nothing
-                else storedMembership keys root peer
-
-
-storedMembership
-    :: KeyStore -> FilePath -> UUID -> IO (Maybe (BookId, OrganizationId, MembershipState))
-storedMembership keys root peer = do
-    loaded <- loadBook keys root peer
-    case loaded of
-        Right stored
-            | Just book <- storedBookId stored -> do
-                let
-                    membership = bookMembership (storedState stored)
-                    recordsSelf = any ((== Id peer) . memberPeer) (findAllMembers membership)
-                if recordsSelf
-                    then do
-                        -- 失効済みの自分の登録でも帳簿に拠り、一覧へは戻らない
-                        discardJoinedMembership root
-                        pure ((book,,membership) <$> membershipOrganization membership)
-                    else do
-                        now <- getCurrentTime
-                        fmap (\(org, joined) -> (book, org, joined)) <$> loadJoinedMembership keys root peer now book
         _ -> pure Nothing
 
 
