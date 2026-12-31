@@ -37,7 +37,7 @@ swapDefects
     -> Rule permission commit state violation
     -> Map CommitId (Set CommitId, commit)
     -> Gen [Swapped state violation]
-swapDefects same authorityOf' (Rule initial apply) commits = do
+swapDefects same authorityOf' given commits = do
     priorities <- vectorOf (Map.size commits) (chooseInt (0, 1_000_000))
     let
         rank = Map.fromList (zip (Map.keys commits) priorities)
@@ -46,12 +46,12 @@ swapDefects same authorityOf' (Rule initial apply) commits = do
             next : others ->
                 [d | other <- others, d <- compared state next other]
                     <> go (Set.insert next here) (either (const state) id (at next state)) (Map.delete next waiting)
-    pure (go Set.empty initial commits)
+    pure (go Set.empty (start given) commits)
     where
         at key state =
             maybe
                 (Right state)
-                (\(_, commit) -> apply (Standpoint key (`Set.member` above key) (authorityOf' key)) commit state)
+                (\(_, commit) -> step given (Standpoint key (`Set.member` above key) (authorityOf' key)) commit state)
                 (Map.lookup key commits)
         ancestry = Map.map (\(ps, _) -> Set.union ps (foldMap above ps)) commits
         above key = Map.findWithDefault Set.empty key ancestry
