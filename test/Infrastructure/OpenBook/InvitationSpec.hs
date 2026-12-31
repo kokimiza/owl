@@ -13,6 +13,7 @@ import Domain.Actor
 import Domain.Book (BookError (BookActorError), bookActors, bookMembership)
 import Domain.Membership (membershipOrganization)
 import Domain.Shared.Actor (Actor (..), declaredUser)
+import Domain.Shared.Id (Id (..))
 import Infrastructure.OpenBook hiding (ApprovalRequired)
 import Interface.Catalog.Language (Language (..))
 import Interface.Presenter.Actor.Manage (presentInvitations)
@@ -24,6 +25,9 @@ import Support.Fixtures (assured, expectJust, reason)
 import Support.PasskeyFixture
 import Support.Store (memoryKeyStore, otherPeer)
 
+import Domain.Membership qualified as Membership
+import Support.Devices qualified as D
+
 
 spec :: Spec
 spec = describe "利用者の招待（6.25.8）" do
@@ -31,7 +35,7 @@ spec = describe "利用者の招待（6.25.8）" do
         withApprovalBook \given -> do
             (inviting, secret, invitation, bob) <- invitingBob given
             stateOf inviting `shouldReturn` [("Bob", AwaitingUse)]
-            joined <- joinWith given inviting secret invitation bob >>= accepted
+            joined <- joinWith inviting secret invitation bob >>= accepted
             stateOf (fst joined) `shouldReturn` [("Bob", Used)]
             -- 開き直して、すべての署名・証明・招待を確かめ直す
             reopened <- openWith (approvalKeys given) (approvalRoot given)
@@ -49,10 +53,33 @@ spec = describe "利用者の招待（6.25.8）" do
             _ <- recoverOwnership opened (approvalCode given) Nothing >>= accepted
             reopened <- openBook keys otherPeer owner (approvalRoot given) >>= accepted
             stateOf reopened `shouldReturn` [("Bob", InvitationInactive)]
-            joinWith given reopened secret invitation bob
+            joinWith reopened secret invitation bob
                 >>= (`shouldSatisfy` either (const True) (const False)) . fmap (const ())
             checked <- openBook keys otherPeer owner (approvalRoot given) >>= accepted
             (openedTxHistory checked == openedTxHistory reopened) `shouldBe` True
+
+    it "AU9 失効した端末が発行した招待だけが無効になり、別の端末の招待で参加できる" $
+        D.withThree \code owner _ issuer -> do
+            initial <- D.open owner
+            let
+                target = Id (D.devicePeer issuer)
+            _ <- changePeerRole initial target Membership.Owner >>= accepted
+            D.deliver id owner issuer
+            device <- D.open issuer
+            (_, secret, invitation, bob) <- inviteFrom device "Bob"
+            D.deliver id issuer owner
+            current <- D.open owner
+            (_, otherSecret, otherInvitation, carol) <- inviteFrom current "Carol"
+            ready <- D.open owner
+            _ <- revokeWithRotation ready target D.lost Nothing code >>= accepted
+            reopened <- D.open owner
+            views <- stateOf reopened
+            views `shouldMatchList` [("Bob", InvitationInactive), ("Carol", AwaitingUse)]
+            joinWith reopened secret invitation bob
+                >>= (`shouldSatisfy` either (const True) (const False)) . fmap (const ())
+            (joined, _) <- joinWith reopened otherSecret otherInvitation carol >>= accepted
+            afterJoin <- stateOf joined
+            afterJoin `shouldMatchList` [("Bob", InvitationInactive), ("Carol", Used)]
 
     it "AU9 登録と招待は、一つの記録になる" $
         withApprovalBook \given -> do
@@ -68,7 +95,7 @@ spec = describe "利用者の招待（6.25.8）" do
                 >>= (`shouldSatisfy` either (const True) (const False)) . fmap (const ())
             (withdrawn, _) <- runUseCase (withPresence (approvalOwner given) inviting) withdrawing >>= accepted
             stateOf withdrawn `shouldReturn` [("Bob", WithdrawnFor why)]
-            joinWith given withdrawn secret invitation bob
+            joinWith withdrawn secret invitation bob
                 >>= (`shouldBe` Left (Refused (Rejected [BookActorError (InvitationInvalid InvitationWithdrawn)])))
                     . fmap (const ())
 
@@ -103,20 +130,21 @@ spec = describe "利用者の招待（6.25.8）" do
                 | v <- invitationViews now (inactiveInvitations book) (openedState book)
                 ]
         -- 承認を必須にした帳簿で、Owner が招く
-        invitingBob given = do
+        invitingBob given = inviteFrom (withPresence (approvalOwner given) (approvalBook given)) "Bob"
+        inviteFrom issuer name = do
             now <- getCurrentTime
             secret <- newInvitationSecret
             (book, invitation) <-
                 runUseCase
-                    (withPresence (approvalOwner given) (approvalBook given))
+                    issuer
                     ( \env st ->
-                        inviteNewActor env st "Bob" Member (addUTCTime maxInvitationLength now) (invitationKeyOf secret)
+                        inviteNewActor env st name Member (addUTCTime maxInvitationLength now) (invitationKeyOf secret)
                     )
                     >>= accepted
             found <-
                 expectJust "the invitation" (findInvitation invitation =<< bookActors (openedState book))
             pure (book {openedPresence = Nothing}, secret, invitation, invitationFor found)
-        joinWith _ book secret invitation bob = do
+        joinWith book secret invitation bob = do
             organization <-
                 expectJust "an organization" (membershipOrganization (bookMembership (openedState book)))
             runInvitationUseCase
