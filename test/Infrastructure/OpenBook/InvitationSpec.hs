@@ -12,7 +12,7 @@ import Application.Command.Error (AppError (Rejected))
 import Domain.Actor
 import Domain.Book (BookError (BookActorError), bookActors, bookMembership)
 import Domain.Membership (membershipOrganization)
-import Domain.Shared.Actor (Actor (..))
+import Domain.Shared.Actor (Actor (..), declaredUser)
 import Infrastructure.OpenBook hiding (ApprovalRequired)
 import Interface.Catalog.Language (Language (..))
 import Interface.Presenter.Actor.Manage (presentInvitations)
@@ -22,6 +22,7 @@ import Query.ActorView
 import Support.ApprovalBook
 import Support.Fixtures (assured, expectJust, reason)
 import Support.PasskeyFixture
+import Support.Store (memoryKeyStore, otherPeer)
 
 
 spec :: Spec
@@ -36,6 +37,18 @@ spec = describe "利用者の招待（6.25.8）" do
             reopened <- openWith (approvalKeys given) (approvalRoot given)
             registry <- expectJust "the registry" (bookActors (openedState reopened))
             (map credentialId . findCredentials <$> findActor bob registry) `shouldBe` Just [bobKey]
+
+    it "AU9 復旧後に開き直すと、未使用だった招待も無効と表示する" $
+        withApprovalBook \given -> do
+            _ <- invitingBob given
+            keys <- memoryKeyStore
+            let
+                owner = declaredUser "owner"
+            opened <-
+                openForRecovery keys otherPeer owner (approvalRoot given) (approvalCode given) >>= accepted
+            _ <- recoverOwnership opened (approvalCode given) Nothing >>= accepted
+            reopened <- openBook keys otherPeer owner (approvalRoot given) >>= accepted
+            stateOf reopened `shouldReturn` [("Bob", InvitationInactive)]
 
     it "AU9 登録と招待は、一つの記録になる" $
         withApprovalBook \given -> do
@@ -60,8 +73,12 @@ spec = describe "利用者の招待（6.25.8）" do
             (inviting, secret, _, _) <- invitingBob given
             now <- getCurrentTime
             let
-                views = invitationViews now (openedState inviting)
-                late = invitationViews (addUTCTime maxInvitationLength now) (openedState inviting)
+                views = invitationViews now (inactiveInvitations inviting) (openedState inviting)
+                late =
+                    invitationViews
+                        (addUTCTime maxInvitationLength now)
+                        (inactiveInvitations inviting)
+                        (openedState inviting)
             map invitationViewProgress late `shouldBe` [Lapsed]
             for_ [English, Japanese] \lang -> do
                 let
@@ -78,7 +95,9 @@ spec = describe "利用者の招待（6.25.8）" do
         stateOf book = do
             now <- getCurrentTime
             pure
-                [(invitationViewActor v, invitationViewProgress v) | v <- invitationViews now (openedState book)]
+                [ (invitationViewActor v, invitationViewProgress v)
+                | v <- invitationViews now (inactiveInvitations book) (openedState book)
+                ]
         -- 承認を必須にした帳簿で、Owner が招く
         invitingBob given = do
             now <- getCurrentTime

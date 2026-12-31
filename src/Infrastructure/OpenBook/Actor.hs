@@ -18,18 +18,49 @@ module Infrastructure.OpenBook.Actor
     , ActorInviteCode (..)
     , encodeActorInviteCode
     , decodeActorInviteCode
+    , inactiveInvitations
     , newInvitationSecret
     , newActorId
     , newSessionId
     )
 where
 
-import Domain.Actor (ActorId, InvitationSecret, LocalSession (..))
+import Eyrie (adoptedHeads, authorityOf, calculated)
+
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
+
+import Domain.Actor (ActorId, InvitationId, InvitationSecret, LocalSession (..))
+import Domain.Authority (Standing (..), Subject (Invitation), subjectOf)
 import Infrastructure.IdGen (generateId)
+import Infrastructure.Lineage.Ruling (standingFrom)
+import Infrastructure.Lineage.Spoken (permitted)
+import Infrastructure.Lineage.Trouble (OpenLineage (..))
 import Infrastructure.OpenBook.Actor.Invite
 import Infrastructure.OpenBook.Actor.Session
 import Infrastructure.OpenBook.Actor.SignIn
 import Infrastructure.OpenBook.Session
+
+
+{- | 復旧や端末の失効では利用者登録簿の招待状態は変わらない。
+採用した先端のいずれかで登録済みの招待が停止していれば、利用可能と案内しない。
+-}
+inactiveInvitations :: OpenBook -> Set.Set InvitationId
+inactiveInvitations book = case openedLineage book of
+    Nothing -> Set.empty
+    Just (OpenLineage record _) ->
+        let
+            result = calculated record
+        in
+            Set.fromList
+                [ i
+                | tip <- Set.toList (adoptedHeads result)
+                , Just authority <- [authorityOf result tip]
+                , let
+                    now = standingFrom permitted authority
+                , permissions <- Map.elems (Map.difference (enrolled now) (active now))
+                , Just (Invitation _ i) <- [subjectOf permissions]
+                ]
 
 
 -- | 所有の証明だけを伴って実行し、保存する（最初のパスキー・招待による参加）。

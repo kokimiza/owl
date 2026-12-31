@@ -123,14 +123,15 @@ join lang session code label = case decodeActorInviteCode code of
 
 listInvitations :: Language -> OpenBook -> IO Outcome
 listInvitations lang session =
-    getCurrentTime <&> \now -> presentInvitations lang (invitationViews now (openedState session))
+    getCurrentTime <&> \now ->
+        presentInvitations lang (invitationViews now (inactiveInvitations session) (openedState session))
 
 
 withdraw :: Language -> OpenBook -> Text -> Text -> IO Outcome
 withdraw lang session wanted reason = do
     now <- getCurrentTime
     let
-        views = invitationViews now (openedState session)
+        views = invitationViews now (inactiveInvitations session) (openedState session)
     case (resolveId wanted (map invitationViewId views), mkReason reason) of
         (_, Left _) -> pure (failed (badReasonText lang) 2)
         (Resolved invitation, Right reason') ->
