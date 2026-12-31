@@ -3,7 +3,7 @@
     "$params": {
       "day": "Text"
     },
-    "text": "期首の取崩し（{day} 時点）"
+    "text": "期首の取崩し（{day} 時点） [試験的]"
   },
   "empty": {
     "text": "取崩しの予定がある仕訳はありません。owl journal new に --reverse-on next-year を付けると予定できます。"

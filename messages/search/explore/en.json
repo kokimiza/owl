@@ -63,7 +63,7 @@
     "text": "The index reflects {count} records of this book."
   },
   "title": {
-    "text": "Exploratory search"
+    "text": "Exploratory search [Experimental]"
   },
   "queryLabel": {
     "text": "Search words"

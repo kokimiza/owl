@@ -3,7 +3,7 @@
     "$params": {
       "day": "Text"
     },
-    "text": "Recurring transactions as of {day}"
+    "text": "Recurring transactions as of {day} [Experimental]"
   },
   "empty": {
     "text": "No recurring transactions. Register one with owl recurring add."

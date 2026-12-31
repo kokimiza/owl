@@ -63,5 +63,6 @@
   "helpHint": {
     "text": "owl --help lists every command, and owl COMMAND --help shows the forms of one command."
   },
+  "experimentalLabel": { "text": "Experimental" },
   "usageHeading": { "text": "usage: owl [--offline | --network-demo] [--listen ADDR] [--dial ADDR]... [BOOK_FOLDER]" }
 }
