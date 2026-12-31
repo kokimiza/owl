@@ -39,12 +39,16 @@ data Remark = Remark {
     deriving stock (Eq, Show)
 
 
+renderTime :: UTCTime -> Either String T.Text
+renderTime time = maybe (Left "時刻を書けない") (Right . T.pack) (formatShowM iso8601Format time)
+
+
 toRemark :: Remark -> Either String (Document Plain)
 toRemark remark = do
     speaker <- case saidAs remark of
         SaidToBe name -> object [("name", Written name)]
         RegisteredAs (Id actor) -> object [("actor", Written (UUID.toText actor))]
-    time <- maybe (Left "時刻を書けない") (Right . T.pack) (formatShowM iso8601Format (saidAt remark))
+    time <- renderTime (saidAt remark)
     used <- storedDocument (using remark)
     object
         [ ("as", speaker)
@@ -63,22 +67,26 @@ toRemark remark = do
 fromRemark :: Document r -> Either String Remark
 fromRemark document = do
     plain <- traverse (const (Left "付随情報に、抹消できる値がある")) document
-    remark <- case plain of
+    case plain of
         Fields fields
-            | [("as", speaker), ("at", Written at), ("using", used)] <- named fields ->
-                Remark
-                    <$> speakerFrom speaker
-                    <*> maybe (Left "時刻を読めない") Right (iso8601ParseM (T.unpack at))
-                    <*> fromStoredDocument used
+            | [("as", speaker), ("at", Written at), ("using", used)] <- named fields -> do
+                (who, canonical) <- speakerFrom speaker
+                time <- maybe (Left "時刻を読めない") Right (iso8601ParseM (T.unpack at))
+                permissions <- fromStoredDocument used
+                -- すべて復号した後に正規形を確かめる。拒否理由の順序も変えない。
+                rendered <- renderTime time
+                -- 写像と集合への復号だけでは、重複や順序の違いが消える。
+                encoded <- storedDocument permissions :: Either String (Document Plain)
+                unless (canonical && at == rendered && used == encoded) (Left "付随情報の書き方が違う")
+                pure (Remark who time permissions)
         _ -> Left "付随情報の欄が違う"
-    again <- toRemark remark
-    unless (again == plain) (Left "付随情報の書き方が違う")
-    pure remark
     where
         named fields = [(fieldNameText name, value) | (name, value) <- Map.toAscList fields]
         speakerFrom = \case
             Fields fields -> case named fields of
-                [("name", Written name)] -> Right (SaidToBe name)
-                [("actor", Written actor)] -> maybe (Left "利用者の識別子でない") (Right . RegisteredAs) (parseId actor)
+                [("name", Written name)] -> Right (SaidToBe name, True)
+                [("actor", Written actor)] -> do
+                    identifier@(Id uuid) <- maybe (Left "利用者の識別子でない") Right (parseId actor)
+                    pure (RegisteredAs identifier, UUID.toText uuid == actor)
                 _ -> Left "誰として書いたかを読めない"
             _ -> Left "誰として書いたかを読めない"

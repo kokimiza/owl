@@ -1,10 +1,12 @@
 -- | 記録の付随情報と、eyrie に渡す文書の変換（packages/eyrie/docs/design/08-owl.md 8.10）。
 module Infrastructure.Codec.RemarkSpec (spec) where
 
+import Control.Monad (unless)
 import Data.Either (isLeft)
 import Data.Foldable (for_)
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..), picosecondsToDiffTime)
+import Data.Time.Format.ISO8601 (iso8601ParseM)
 import Eyrie hiding (Enrollee (..), Proof (..))
 import Test.Hspec
 
@@ -17,6 +19,8 @@ import Domain.Authority
 import Domain.Authority.Speaker (Speaker (..))
 import Domain.Book.Step.Standpoint (Enrolled (..))
 import Domain.Membership (MemberRole (Owner))
+import Domain.Shared.Id (parseId)
+import Infrastructure.Codec.Document (fromStoredDocument)
 import Infrastructure.Codec.Remark
 import Support.Fixtures (assured, checkedNow, expectRight, mkId)
 
@@ -52,8 +56,53 @@ fields :: [(T.Text, Document r)] -> Document r
 fields pairs = Fields (Map.fromList [(name, value) | (key, value) <- pairs, Just name <- [fieldName key]])
 
 
+-- 全文書を再符号化する比較用の読み方。
+referenceRemark :: Document r -> Either String Remark
+referenceRemark document = do
+    bodyDocument <- traverse (const (Left "付随情報に、抹消できる値がある")) document
+    remark <- case bodyDocument of
+        Fields entries
+            | [("as", speaker), ("at", Written at), ("using", used)] <- named entries ->
+                Remark
+                    <$> speakerFrom speaker
+                    <*> maybe (Left "時刻を読めない") Right (iso8601ParseM (T.unpack at))
+                    <*> fromStoredDocument used
+        _ -> Left "付随情報の欄が違う"
+    again <- toRemark remark
+    unless (again == bodyDocument) (Left "付随情報の書き方が違う")
+    pure remark
+    where
+        named entries = [(fieldNameText name, value) | (name, value) <- Map.toAscList entries]
+        speakerFrom = \case
+            Fields entries -> case named entries of
+                [("name", Written name)] -> Right (SaidToBe name)
+                [("actor", Written actor)] -> maybe (Left "利用者の識別子でない") (Right . RegisteredAs) (parseId actor)
+                _ -> Left "誰として書いたかを読めない"
+            _ -> Left "誰として書いたかを読めない"
+
+
 spec :: Spec
 spec = describe "Infrastructure.Codec.Remark" $ do
+    it "欄ごとの正規形検査は全文書との照合と復号値も拒否理由も一致する" do
+        for_ remarks \remark -> do
+            document <- expectRight "付随情報" (toRemark remark)
+            let
+                variants key value = case (fieldNameText key, value) of
+                    ("as", _) ->
+                        [ value
+                        , fields [("actor", Written "00000000-0000-0000-0000-00000000000B")]
+                        , fields [("name", Written "x"), ("extra", Null)]
+                        , Null
+                        ]
+                    ("at", _) ->
+                        [value, Written "2026-12-28T00:00:00.000Z", Written "2026-12-28T00:00:00+00:00", Written "invalid"]
+                    ("using", List xs) -> [value, List (reverse xs), List (xs <> xs), Null]
+                    _ -> [value, Null]
+            case document of
+                Fields outer -> for_ (Map.traverseWithKey variants outer) \changed ->
+                    fromRemark (Fields changed) `shouldBe` referenceRemark (Fields changed)
+                _ -> expectationFailure "付随情報の欄がない"
+
     it "AU6 誰として書いたかと時刻を、書いて読むと元に戻る" $
         for_ remarks \remark ->
             (toRemark remark >>= fromRemark) `shouldBe` Right remark

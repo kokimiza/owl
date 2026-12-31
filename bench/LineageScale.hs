@@ -4,7 +4,7 @@
 開き直して状態を読む時間・メモリを測る。旧い保存は @owl-scale@ で同じ件数を測って比べる。
 
 使い方：@cabal bench owl-lineage-scale --benchmark-options="100000"@。件数は第 1 引数（既定 10000）。
-件数の後に @--retained@ を付けると、照会の代わりに2回開き、2回目の保持量を測る。
+件数の後に @--retained@ を付けると、照会の代わりに2回開き、2回目だけの割り当て量と保持量を測る。
 鍵はメモリ上の置き場に置くので、OS の資格情報ストアの時間は含まない。生成と測定は
 同じプロセスの中で行う。
 -}
@@ -21,7 +21,8 @@ import Eyrie (localStore)
 import Foreign.StablePtr (freeStablePtr, newStablePtr)
 import GHC.Clock (getMonotonicTime)
 import GHC.Stats
-    ( gc
+    ( allocated_bytes
+    , gc
     , gcdetails_live_bytes
     , getRTSStats
     , getRTSStatsEnabled
@@ -243,6 +244,7 @@ measureRetained made = do
     (first, _) <- timed (openMeasured made)
     printf "first open: %.3f s\n" first
     performMajorGC
+    before <- getRTSStats
     (second, opened) <- timed (openMeasured made)
     -- 計測のために履歴の読込や生成に使った机まで生かさず、開いた帳簿だけを GC の根にする。
     stats <- bracket (newStablePtr opened) freeStablePtr \_ -> do
@@ -252,6 +254,7 @@ measureRetained made = do
         "reopen: %.3f s, live after major GC: %d MiB\n"
         second
         (gcdetails_live_bytes (gc stats) `div` (1024 * 1024))
+    printf "allocated during reopen: %d bytes\n" (allocated_bytes stats - allocated_bytes before)
 
 
 openMeasured :: Made -> IO OpenLineage
