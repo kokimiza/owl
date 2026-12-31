@@ -15,6 +15,7 @@ module Infrastructure.Lineage.KeyRing
     , originalKey
     , witnessCopy
     , keepWitnessCopy
+    , takePairKeys
     , takeDelivered
     , takeAddressedTo
     , wrapMissing
@@ -135,14 +136,36 @@ takeDelivered desk attached = runExceptT do
     maybe (pure Set.empty) (ExceptT . takeAddressedTo desk attached) mine
 
 
+{- | 参加の応答はすべて自端末宛て。別の端末の封筒も混ざる同期とは異なり、
+一つでも開けない場合は、手元の鍵で複製が読めても参加を断る。
+-}
+takePairKeys :: Desk -> [Attachment] -> IO (Either KeyStoreError Bool)
+takePairKeys desk attached = runExceptT do
+    mine <- (>>= maybeCryptoError . X25519.secretKey) <$> ExceptT (readSlot desk ExchangeKey)
+    let
+        checked = do
+            record <- deskRecord desk
+            private <- mine
+            traverse (unwrapped record private) attached
+    case checked of
+        Just keys@(_ : _) -> True <$ ExceptT (keepDelivered desk (Map.fromList keys))
+        _ -> pure False
+
+
 -- | その秘密鍵あての封筒から取り込む。新しい端末で復旧するときは、復旧の鍵を渡す。
 takeAddressedTo
     :: Desk -> [Attachment] -> X25519.SecretKey -> IO (Either KeyStoreError (Set KeyName))
-takeAddressedTo desk attached private = runExceptT (Set.fromList . catMaybes <$> traverse taking (Map.toList offered))
+takeAddressedTo desk attached private =
+    keepDelivered
+        desk
+        ( Map.fromList
+            (concat [mapMaybe (unwrapped record private) attached | Just record <- [deskRecord desk]])
+        )
+
+
+keepDelivered :: Desk -> Map.Map KeyName ScrubbedBytes -> IO (Either KeyStoreError (Set KeyName))
+keepDelivered desk offered = runExceptT (Set.fromList . catMaybes <$> traverse taking (Map.toList offered))
     where
-        offered =
-            Map.fromList
-                (concat [mapMaybe (unwrapped record private) attached | Just record <- [deskRecord desk]])
         taking (name, raw) =
             ExceptT (heldKey desk name) >>= \case
                 Just _ -> pure Nothing

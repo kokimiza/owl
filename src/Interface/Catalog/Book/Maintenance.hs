@@ -80,6 +80,7 @@ data MaintenanceMessage
       RestoredNotTheSame Int Int
     | RegisterBeforeSync
     | RestoredAwaitingKeysMessage Text Int
+    | SyncBeforeBackup
     | BookUnreadable
     | NotABookFolder Text
     | AlreadyThere Text
@@ -132,6 +133,7 @@ maintenanceText lang = \case
     RestoredNotTheSame got wanted -> restoredNotTheSame loc got wanted
     RegisterBeforeSync -> registerBeforeSync loc
     RestoredAwaitingKeysMessage dir objects -> restoredAwaitingKeys loc dir objects
+    SyncBeforeBackup -> syncBeforeBackup loc
     BookUnreadable -> bookUnreadable loc
     NotABookFolder path -> notABookFolder loc path
     AlreadyThere path -> alreadyThere loc path

@@ -186,6 +186,7 @@ backupFailure lang e = Outcome (Notice Failed (lines' e)) 4
     where
         say = maintenanceText lang
         lines' = \case
+            BackupAwaitingRegistration -> [say SyncBeforeBackup]
             BackupStore s -> say BookUnreadable : noticeLines (presentFailure lang plainLabels (NotSaved s))
             NotABook path -> [say (NotABookFolder (T.pack path))]
             TargetExists path -> [say (AlreadyThere (T.pack path))]

@@ -1,4 +1,5 @@
 {
+  "SyncBeforeBackup": { "text": "This book has no active registration for this device. No backup was created. If you just joined, sync with the inviting device and try again." },
   "AlreadyThere": {
     "$params": { "path": "Text" },
     "text": "Already exists and is not overwritten: {path}"

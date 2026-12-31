@@ -407,11 +407,11 @@ spec = describe "Infrastructure.OpenBook.Redaction" $ do
                 >>= (`shouldSatisfy` either (const True) (const False))
 
     describe "9.15.3 6.25.2 パスキーの証拠と値の抹消" $ do
-        it "FR-ACT-005 旧形式では承認なしの利用者登録を保存しない" $ withStoredBook \f -> do
+        it "FR-ACT-005 記録がなければ利用者登録を保存しない" $ withStoredBook \f -> do
             let
                 book = fixtureBook f
             result <- runUseCase book (\env st -> registerActor env st "Alice" Owner)
-            fmap (const ()) result `shouldBe` Left (NotSaved LegacyActorChange)
+            fmap (const ()) result `shouldBe` Left (NotSaved (MissingIdentity (recordFolder (fixtureRoot f))))
             reopened <- expectRight "reopen" =<< reopenBook book
             openedTips reopened `shouldBe` openedTips book
 
@@ -421,7 +421,7 @@ spec = describe "Infrastructure.OpenBook.Redaction" $ do
             registration <-
                 expectRight "a registration"
                     =<< prepareUseCase initial (\env st -> registerActor env st "Alice" Owner)
-            (registered, owner) <- legacyFixture initial registration
+            (registered, owner) <- fixtureWithProofs initial registration
             org <-
                 expectJust "the organization" (membershipOrganization (bookMembership (openedState registered)))
             let
@@ -442,8 +442,8 @@ spec = describe "Infrastructure.OpenBook.Redaction" $ do
                 claimed = registered {openedActor = User (Registered owner)}
             provenTx <- expectRight "a proven Tx" =<< prepareConfirmed claimed Nothing ceremony together
             fmap (fmap (const ())) (saveCommitted claimed provenTx)
-                `shouldReturn` Left (NotSaved LegacyActorChange)
-            (book, _) <- legacyFixture claimed provenTx
+                `shouldReturn` Left (NotSaved (MissingIdentity (recordFolder (fixtureRoot f))))
+            (book, _) <- fixtureWithProofs claimed provenTx
             stored <- expectRight "a full replay" =<< loadBookFull (fixtureKeys f) (fixtureRoot f) testPeer
             tx <- lastOf "the tip" (openedTips book)
             strip f (fixtureRoot f) stored tx [0]
@@ -518,11 +518,11 @@ spec = describe "Infrastructure.OpenBook.Redaction" $ do
                 txs
 
 
--- | 抹消前の旧形式の記録を、当時のソルトと証明のまま試験用に置く。
-legacyFixture :: OpenBook -> Prepared r -> IO (OpenBook, r)
-legacyFixture book (Prepare.Prepared seed c _) = do
+-- | 抹消試験用に、準備したソルトと証明のまま保存オブジェクトを置く。
+fixtureWithProofs :: OpenBook -> Prepared r -> IO (OpenBook, r)
+fixtureWithProofs book (Prepare.Prepared seed c _) = do
     _ <-
-        expectRight "legacy data"
+        expectRight "fixture data"
             =<< appendKnown
                 (openedKeys book)
                 seed
@@ -533,5 +533,5 @@ legacyFixture book (Prepare.Prepared seed c _) = do
                 (committedTx c)
                 (NE.toList (committedEvents c))
                 (committedCredentialProofs c)
-    opened <- expectRight "legacy book" =<< reopenBook book
+    opened <- expectRight "fixture book" =<< reopenBook book
     pure (opened, committedResponse c)

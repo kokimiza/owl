@@ -5,7 +5,6 @@ module Infrastructure.OpenBook.Peers.Response
     , proveSelf
     , Exporter'
     , preparePairResponse
-    , prepareAsMember
     , PairRequest (..)
     , decodePairRequest
     , pairRequest
@@ -17,7 +16,7 @@ import Data.Aeson (object, (.:), (.=))
 import Data.ByteString (ByteString)
 import Data.Foldable (toList)
 import Data.IORef (IORef, readIORef)
-import Data.Maybe (isJust, mapMaybe)
+import Data.Maybe (mapMaybe)
 import Data.Text (Text)
 import Data.Time.Clock (addUTCTime, getCurrentTime)
 import Data.UUID.Types (UUID)
@@ -100,7 +99,7 @@ preparePairResponse
     -> PairTerms
     -> PeerId
     -> MemberExchangeKey
-    -> IO (Either PeerError (IO (Either KeyStoreError ()), [KeyEnvelope], ByteString))
+    -> IO (Either PeerError (IO (Either KeyStoreError ()), ByteString))
 preparePairResponse session membership terms joined exchange = case currentMember (Id (openedPeer session)) membership of
     -- 構成員でなければ、署名する一覧の Epoch を決められない。鍵を包む前に断る（別の Epoch で代わりに署名しない）
     Nothing -> pure (Left PeerInviterNotMember)
@@ -115,25 +114,12 @@ prepareAsMember
     -> PeerId
     -> MemberExchangeKey
     -> Epoch
-    -> IO (Either PeerError (IO (Either KeyStoreError ()), [KeyEnvelope], ByteString))
+    -> IO (Either PeerError (IO (Either KeyStoreError ()), ByteString))
 prepareAsMember session membership terms joined exchange inviterEpoch = do
     let
         book@(Id repository) = termsBook terms
         org = termsOrganization terms
         members = findAllMembers membership
-    wrapped <-
-        if isJust (openedLineage session)
-            then pure (Right [])
-            else
-                wrapKeysForMember
-                    (openedKeys session)
-                    repository
-                    (openedPeer session)
-                    org
-                    (membershipEpoch membership)
-                    joined
-                    exchange
-                    (membershipDataKeyVersion membership)
     recordEnvelopes <- recordEnvelopesFor session book exchange
     (staged, commitPins) <- stagedKeyStore (openedKeys session)
     pinned <- writeTrustedPins staged repository (openedPeer session) members
@@ -146,9 +132,11 @@ prepareAsMember session membership terms joined exchange inviterEpoch = do
             Right (Just secret) ->
                 signJoinedMembership secret org book (openedPeer session) inviterEpoch validUntil members
             _ -> Nothing
-    pure case (wrapped, recordEnvelopes, pinned, signedList) of
-        (Right envelopes, Right recordPayloads, Right (), Just signed) ->
-            Right (commitPins, envelopes, encodePairResponse signed envelopes recordPayloads)
+    pure case (currentMember joined membership, recordEnvelopes, pinned, signedList) of
+        (Just member, Right recordPayloads, Right (), Just signed)
+            | memberExchangeKey member == exchange
+            , not (null recordPayloads) ->
+                Right (commitPins, encodePairResponse signed recordPayloads)
         _ -> Left PeerKeyUnavailable
 
 
@@ -226,7 +214,7 @@ pairRequest keys peer code signing exchange exporter = do
 recordEnvelopesFor
     :: OpenBook -> BookId -> MemberExchangeKey -> IO (Either PeerError [ByteString])
 recordEnvelopesFor session book exchange
-    | Nothing <- openedLineage session = pure (Right [])
+    | Nothing <- openedLineage session = pure (Left PeerNoBook)
     | otherwise = do
         attached <- attachedTo (localStore (recordFolder (openedRoot session)))
         case attached of

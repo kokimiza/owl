@@ -90,7 +90,6 @@ data FailureMessage
     | CheckFolder
     | KeyStoreUnavailableMessage
     | KeyStoreHint
-    | LegacyActorChangeMessage
     | RecordKeyMissing Text
     | KeyMissing Text
     | KeyMissingHint
@@ -141,7 +140,6 @@ failureText lang = \case
     CheckFolder -> checkFolder loc
     KeyStoreUnavailableMessage -> keyStoreUnavailableMessage loc
     KeyStoreHint -> keyStoreHint loc
-    LegacyActorChangeMessage -> legacyActorChange loc
     RecordKeyMissing name -> recordKeyMissing loc name
     KeyMissing path -> keyMissing loc path
     KeyMissingHint -> keyMissingHint loc

@@ -47,7 +47,7 @@ import Data.Map.Strict qualified as Map
 import Steady.Utf8 qualified as Utf8
 
 import Domain.Book (bookMembership)
-import Domain.Membership (membershipEpoch)
+import Domain.Membership (currentMember, memberSigningKey, membershipEpoch)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Backup.Catalog
 import Infrastructure.Backup.File
@@ -160,26 +160,29 @@ backupBook keys book peer dest now = guardedIO do
                 case opened of
                     Left e -> pure (Right (Left (BackupStore e)))
                     Right Nothing -> pure (Right (Left (NotABook book)))
-                    Right (Just (_, chronicle, _)) -> do
-                        identity <- loadIdentity book
-                        case identity of
-                            Right (Just repository@(Id repositoryId)) -> do
-                                catalog <-
-                                    copyRecordBook
-                                        book
-                                        temporary
-                                        repository
-                                        now
-                                        (tipsOfChronicle chronicle)
-                                        (length (transcript chronicle))
-                                again <- verifiedLineageIn keys peer book
-                                case again of
-                                    Right (Just (_, reread, _))
-                                        | tipsOfChronicle reread == catalogTips catalog
-                                        , length (transcript reread) == catalogTxCount catalog ->
-                                            Right <$> finishLineage temporary final repositoryId chronicle catalog
-                                    _ -> pure (Right (Left (BackupFailed ChangedWhileReading)))
-                            _ -> pure (Right (Left (NotABook book)))
+                    Right (Just (_, chronicle, _))
+                        | Nothing <- currentMember (Id peer) (bookMembership (chronicled chronicle)) ->
+                            pure (Right (Left BackupAwaitingRegistration))
+                        | otherwise -> do
+                            identity <- loadIdentity book
+                            case identity of
+                                Right (Just repository@(Id repositoryId)) -> do
+                                    catalog <-
+                                        copyRecordBook
+                                            book
+                                            temporary
+                                            repository
+                                            now
+                                            (tipsOfChronicle chronicle)
+                                            (length (transcript chronicle))
+                                    again <- verifiedLineageIn keys peer book
+                                    case again of
+                                        Right (Just (_, reread, _))
+                                            | tipsOfChronicle reread == catalogTips catalog
+                                            , length (transcript reread) == catalogTxCount catalog ->
+                                                Right <$> finishLineage temporary final repositoryId chronicle catalog
+                                        _ -> pure (Right (Left (BackupFailed ChangedWhileReading)))
+                                _ -> pure (Right (Left (NotABook book)))
             pure (either (Left . BackupStore) id locked)
 
         finishLineage temporary final repositoryId chronicle catalog = do
@@ -193,33 +196,35 @@ backupBook keys book peer dest now = guardedIO do
                         epoch = membershipEpoch (bookMembership (chronicled chronicle))
                         summary = encodeSummary peer epoch publicCatalog catalog
                     case signSummary (BA.convert secret) summary of
-                        Nothing -> pure (Left (BackupFailed InvalidKeyMaterial))
-                        Just signature -> do
-                            BS.writeFile
-                                (backupManifestFile temporary)
-                                ( LBS.toStrict
-                                    ( canonicalJson
-                                        ( object
-                                            [ "catalog" .= publicCatalog
-                                            , "summary" .= summary
-                                            , "signature"
-                                                .= Utf8.decodeUtf8 (convertToBase Base16 signature)
-                                            ]
+                        Just signature
+                            | Just signer <- currentMember (Id peer) (bookMembership (chronicled chronicle))
+                            , summarySignedBy (memberSigningKey signer) summary signature -> do
+                                BS.writeFile
+                                    (backupManifestFile temporary)
+                                    ( LBS.toStrict
+                                        ( canonicalJson
+                                            ( object
+                                                [ "catalog" .= publicCatalog
+                                                , "summary" .= summary
+                                                , "signature"
+                                                    .= Utf8.decodeUtf8 (convertToBase Base16 signature)
+                                                ]
+                                            )
                                         )
                                     )
-                                )
-                            checked <- verifyBackup temporary
-                            case checked of
-                                Left e -> pure (Left e)
-                                Right _ -> do
-                                    syncTree temporary
-                                    renameDirectoryDurably temporary final
-                                    pure
-                                        ( Right
-                                            BackupReport {
-                                                backupPath = final
-                                                , backupObjects = Map.size (catalogFiles catalog)
-                                                , backupTxCount = catalogTxCount catalog
-                                                , backupOriginals = originalPlaces (chronicled chronicle)
-                                                }
-                                        )
+                                checked <- verifyBackup temporary
+                                case checked of
+                                    Left e -> pure (Left e)
+                                    Right _ -> do
+                                        syncTree temporary
+                                        renameDirectoryDurably temporary final
+                                        pure
+                                            ( Right
+                                                BackupReport {
+                                                    backupPath = final
+                                                    , backupObjects = Map.size (catalogFiles catalog)
+                                                    , backupTxCount = catalogTxCount catalog
+                                                    , backupOriginals = originalPlaces (chronicled chronicle)
+                                                    }
+                                            )
+                        _ -> pure (Left (BackupFailed InvalidKeyMaterial))

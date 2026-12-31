@@ -22,7 +22,7 @@ where
 import Control.Exception (IOException, try)
 import Control.Monad (unless, (>=>))
 import Crypto.Error (CryptoFailable (..))
-import Data.Aeson (Value (..), object, (.:), (.:?), (.=))
+import Data.Aeson (Value (..), object, (.:), (.=))
 import Data.ByteArray (ScrubbedBytes)
 import Data.ByteArray.Encoding (Base (Base16), convertFromBase, convertToBase)
 import Data.ByteString (ByteString)
@@ -49,7 +49,6 @@ import Domain.Shared.Id (Id (..))
 import Infrastructure.Codec (Stored (..), canonicalJson, parseStored)
 import Infrastructure.Crypto (signBody, verifyBody)
 import Infrastructure.Crypto.KeyStore (KeySlot (..), KeyStore, readKey)
-import Infrastructure.Store.KeyEnvelope
 import Infrastructure.Store.Layout (readStrict, stateDir, writeDurably)
 
 
@@ -201,7 +200,7 @@ discardJoinedMembership root = () <$ try @IOException (removeFile (joinedMembers
 
 
 -- | 参加の応答：署名付きの構成員の一覧と、参加した端末宛てに包装した鍵。
-decodePairResponse :: ByteString -> Maybe (JoinedMembership, [KeyEnvelope], [ByteString])
+decodePairResponse :: ByteString -> Maybe (JoinedMembership, [ByteString])
 decodePairResponse bytes = do
     value <- Aeson.decodeStrict bytes
     Aeson.parseMaybe
@@ -210,25 +209,22 @@ decodePairResponse bytes = do
             kind <- o .: "kind"
             unless (format == (1 :: Int) && kind == ("PairResponse" :: Text)) (fail "PairResponse でない")
             joined <- o .: "membership" >>= decodeJoinedMembership
-            envelopeValues <- o .: "envelopes"
-            envelopes <- traverse (either fail pure . decodeKeyEnvelope) envelopeValues
-            recordHex <- o .:? "recordEnvelopes" >>= maybe (pure []) pure
+            recordHex <- o .: "recordEnvelopes"
             recordEnvelopes <-
                 traverse (either fail pure . convertFromBase Base16 . TE.encodeUtf8) recordHex
-            pure (joined, envelopes, recordEnvelopes)
+            pure (joined, recordEnvelopes)
         )
         value
 
 
-encodePairResponse :: JoinedMembership -> [KeyEnvelope] -> [ByteString] -> ByteString
-encodePairResponse joined envelopes recordEnvelopes =
+encodePairResponse :: JoinedMembership -> [ByteString] -> ByteString
+encodePairResponse joined recordEnvelopes =
     LBS.toStrict
         ( canonicalJson
             ( object
                 [ "format" .= (1 :: Int)
                 , "kind" .= ("PairResponse" :: Text)
                 , "membership" .= encodeJoinedMembership joined
-                , "envelopes" .= map encodeKeyEnvelope envelopes
                 , "recordEnvelopes"
                     .= map (Utf8.decodeUtf8 . convertToBase Base16) recordEnvelopes
                 ]

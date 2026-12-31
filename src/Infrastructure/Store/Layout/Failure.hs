@@ -37,7 +37,6 @@ data StoreError
       Unreadable FilePath String
     | -- | E-CRY-002：ファイルを読んで確かめるための鍵が、この端末にない（壊れた・差し替えられたとは限らない）
       KeyAbsent FilePath
-    | LegacyActorChange
     | RecordKeysAbsent [Text]
     | -- | 帳簿の形式（@owl.toml@ の @book.format@）がこの OWL より新しい（DR-043）
       UnsupportedFormat FilePath Int

@@ -60,6 +60,7 @@ import Infrastructure.Store.Tx (StoredBook (..), StoredTx (..))
 data BackupError
     = -- | 帳簿を読めない（第 7 章の検証に通らない）。先に @owl check@ で直す
       BackupStore StoreError
+    | BackupAwaitingRegistration
     | -- | 帳簿のフォルダでない（@owl.toml@ がない）
       NotABook FilePath
     | -- | 書き先が既にある（既存のバックアップ・帳簿を上書きしない。NFR-BKP-005）

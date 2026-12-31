@@ -96,12 +96,9 @@ spec = do
                 )
             loadJoinedMembership keys root claimed beforeExpiry book >>= (`shouldSatisfy` isNothing)
         it "writes no key when the response fails after the pins were staged" $ withTempDir \root -> do
-            (wrapperKeys, recipientKeys) <- setupKeys
-            wrapped <- wrapKeysForMember wrapperKeys repository own org (Epoch 2) (Id claimed) exchange 1
-            envelopes <- either fail pure wrapped
+            (_, recipientKeys) <- setupKeys
             let
-                -- 署名と一覧は正しいが、鍵の封筒が別の帳簿宛て（ピンを溜めた後で失敗する）
-                misdirected = map (\e -> e {envelopeRepository = otherRepository}) envelopes
+                -- 一覧の署名は正しいが、必要な記録の鍵がない。
                 joined =
                     assured (signJoinedMembership (BA.convert ownSeed) org book own (Epoch 1) validUntil joiningMembers)
             accepted <-
@@ -112,7 +109,7 @@ spec = do
                     book
                     invite
                     own
-                    (encodePairResponse joined misdirected [])
+                    (encodePairResponse joined [])
             either (const True) (const False) accepted `shouldBe` True
             readKey recipientKeys repository claimed (TrustedSigner own 1) `shouldReturn` Right Nothing
             readKey recipientKeys repository claimed (DataKey 1) `shouldReturn` Right Nothing
