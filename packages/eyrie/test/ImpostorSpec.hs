@@ -12,6 +12,7 @@ import Data.Set qualified as Set
 
 import Eyrie
 import Eyrie.Format.Body
+import Eyrie.Record (Done (..))
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook

@@ -58,9 +58,9 @@ lineFor peer events claiming r = case (reading (calculated r), Set.toList (posit
         first' <- maybe (throwError InConflict) pure (listToMaybe lines')
         self <- claiming (holding first')
         liftIO (mergeHeads r (principalOf (author self))) >>= \case
-            Right merged -> do
-                line <- lineFor peer events claiming (result merged)
-                pure line {merging = warnings merged <> merging line}
+            Right merged -> completed merged \ws next -> do
+                line <- lineFor peer events claiming next
+                pure line {merging = ws <> merging line}
             Left NoSafeKey
                 -- 復旧は全員を失効させて新しい鍵を作るので、合わせられなくても一方の先に書ける。
                 -- 残す系列は、後で解決で選ぶ

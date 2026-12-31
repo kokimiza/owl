@@ -16,6 +16,7 @@ import Eyrie.Establish (createRecord)
 import Eyrie.Format.Body
 import Eyrie.Format.Commit (bodyOf)
 import Eyrie.Open (openRecord, openRecordTo)
+import Eyrie.Record (Done (..))
 import Eyrie.Store
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk

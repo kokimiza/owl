@@ -18,7 +18,7 @@ import Data.Text qualified as T
 
 import Eyrie
 import Eyrie.Digest
-import Eyrie.Record (heads)
+import Eyrie.Record (Done (..), heads)
 import Eyrie.Store
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk

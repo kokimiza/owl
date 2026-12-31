@@ -13,7 +13,7 @@ import Eyrie
 import Eyrie.Format.Body
 import Eyrie.Format.Commit hiding (Commit)
 import Eyrie.Open (openRecord)
-import Eyrie.Record (heads)
+import Eyrie.Record (Done (..), heads)
 import Eyrie.Store
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk

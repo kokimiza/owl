@@ -17,7 +17,7 @@ import Eyrie.Establish (createRecord)
 import Eyrie.Format.Body
 import Eyrie.Format.Commit
 import Eyrie.Open (openRecord)
-import Eyrie.Record (CommitRef (..))
+import Eyrie.Record (CommitRef (..), Done (..))
 import Eyrie.Testing.Bank hiding (Close)
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook

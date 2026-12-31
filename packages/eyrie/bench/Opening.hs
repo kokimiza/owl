@@ -25,6 +25,7 @@ import Eyrie
 import Eyrie.Definition (draft)
 import Eyrie.Establish (createRecord)
 import Eyrie.Open (openRecordTo)
+import Eyrie.Record (Done (..))
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Passbook
 

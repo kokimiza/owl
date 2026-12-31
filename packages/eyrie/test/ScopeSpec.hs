@@ -39,7 +39,7 @@ spec = describe "FR-EYR-094 記録の取り違えを、型で防ぐ" do
                 Access.keyNameAt r ref `shouldReturn` Right (sampleRecordKey 1 >>= nameOfKey bookName)
             wrote <- traverse (\h -> append r h (theirs r) (signerFor "founder") five) (Set.toList (position r))
             case wrote of
-                [Right (Done r' _)] -> do
+                [Right success] -> completed success \_ r' -> do
                     entries <- traverse (readEntry r') (Set.toList (position r'))
                     map (fmap (fmap (length . spoken))) entries `shouldBe` [Right (Just 1)]
                     -- 前の値から得た参照は、足した後の値でも使える
@@ -50,44 +50,44 @@ spec = describe "FR-EYR-094 記録の取り違えを、型で防ぐ" do
                     either (fail . show) (\b -> pure (rootOf r', carried b)) batch
                 _ -> fail "書けない"
         count <-
-            fst <$> onDisk base \store -> opened' store \(Done r _) -> do
+            fst <$> onDisk base \store -> opened' store \done -> completed done \_ r -> do
                 fmap refersTo (locate r (fst sent)) `shouldBe` Just (fst sent)
                 pure (Map.size (judgements (calculated r)))
         count `shouldBe` 2
         (adopted, _) <- onDisk emptyDisk \store ->
-            withAdoptedRecord passbook custodian store bookName (fst sent) (snd sent) \(Done got _) ->
+            withAdoptedRecord passbook custodian store bookName (fst sent) (snd sent) \done -> completed done \_ got ->
                 pure (Map.size (judgements (calculated (recordNow got))))
         either (const 0) id adopted `shouldBe` 2
 
     it "この記録にない識別子からは、参照を作れない" do
         (_, base) <- onDisk emptyDisk \store -> creating store (const (pure ()))
-        (foreign', _) <- onDisk emptyDisk \store -> creating store \(Done r _) -> pure (rootOf r)
-        _ <- onDisk base \store -> opened' store \(Done r _) ->
+        (foreign', _) <- onDisk emptyDisk \store -> creating store \done -> completed done \_ r -> pure (rootOf r)
+        _ <- onDisk base \store -> opened' store \done -> completed done \_ r ->
             fmap refersTo (locate r foreign') `shouldBe` Nothing
         pure ()
 
     it "別の記録の参照は、根拠にも、読む相手にも、範囲にもできない" do
-        illTyped \store -> opened' store \(Done one _) -> opened' store \(Done two _) ->
+        illTyped \store -> opened' store \done -> completed done \_ one -> opened' store \other -> completed other \_ two ->
             traverse
                 (\h -> () <$ append two h (theirs two) (signerFor "founder") five)
                 (Set.toList (position one))
                 >>= pure . length
-        illTyped \store -> opened' store \(Done one _) -> opened' store \(Done two _) ->
+        illTyped \store -> opened' store \done -> completed done \_ one -> opened' store \other -> completed other \_ two ->
             length <$> traverse (readEntry two) (Set.toList (position one))
-        illTyped \store -> opened' store \(Done one _) -> opened' store \(Done two _) ->
+        illTyped \store -> opened' store \done -> completed done \_ one -> opened' store \other -> completed other \_ two ->
             either (const 0) id <$> foldCommits two (wholeRange one) (\n _ -> n + 1) 0
 
     it "識別子を、確かめずに参照として使えない" do
-        illTyped \store -> opened' store \(Done r _) -> either (const 0) length <$> readEntry r (rootOf r)
+        illTyped \store -> opened' store \done -> completed done \_ r -> either (const 0) length <$> readEntry r (rootOf r)
 
     it "記録も参照も、開いた範囲の外へ持ち出せない" do
-        illTyped \store -> length <$> opened' store (\(Done r _) -> pure (position r))
-        illTyped \store -> opened' store (\(Done r _) -> pure r) >>= \r -> pure (Set.size (position r))
+        illTyped \store -> length <$> opened' store (\done -> completed done \_ r -> pure (position r))
+        illTyped \store -> opened' store (\done -> completed done \_ r -> pure r) >>= \r -> pure (Set.size (position r))
 
     it "目印は、coerce でも付け替えられない" do
-        illTyped \store -> opened' store \(Done one _) -> opened' store \(Done two _) ->
+        illTyped \store -> opened' store \done -> completed done \_ one -> opened' store \other -> completed other \_ two ->
             length <$> traverse (readEntry two . coerce) (Set.toList (position one))
-        illTyped \store -> opened' store \(Done one _) -> opened' store \(Done two _) ->
+        illTyped \store -> opened' store \done -> completed done \_ one -> opened' store \other -> completed other \_ two ->
             pure (Set.size (Set.union (position (coerce one `asTypeOf` two)) (position two)))
 
 

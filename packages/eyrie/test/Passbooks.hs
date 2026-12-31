@@ -51,7 +51,7 @@ import Eyrie.Establish (createRecord)
 import Eyrie.Format.Commit (Commit, Standing (..), Value (..), bodyOf, identityOf, openCommit)
 import Eyrie.Format.Pack
 import Eyrie.Open (openRecord)
-import Eyrie.Record (CommitRef (..), heads)
+import Eyrie.Record (CommitRef (..), Done (..), heads)
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook

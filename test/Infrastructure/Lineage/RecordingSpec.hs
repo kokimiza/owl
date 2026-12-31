@@ -147,7 +147,7 @@ spec = describe "Infrastructure.Lineage.Recording" do
             inspect depth application' = do
                 seen <- withRecord depth application' (custodyOf here) store' \done -> do
                     let
-                        evaluated = calculated (result done)
+                        evaluated = completed done \_ record -> calculated record
                     pure (judgements evaluated, adoptedHeads evaluated, reading evaluated)
                 expectRight "open" seen
         _ <- foldM addOne (created made, held made) [2 .. 42]

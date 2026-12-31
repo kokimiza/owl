@@ -9,7 +9,7 @@ import Data.Set qualified as Set
 
 import Eyrie
 import Eyrie.Open (openRecord)
-import Eyrie.Record (heads)
+import Eyrie.Record (Done (..), heads)
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook

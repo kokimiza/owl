@@ -124,7 +124,7 @@ module Eyrie
     , AppendFailure (..)
     , Unwritable (..)
     , completed
-    , Done (..)
+    , Done
     , Warning (..)
     , rootOf
     , current

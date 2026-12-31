@@ -28,6 +28,7 @@ import Eyrie.Digest
 import Eyrie.Format.Body
 import Eyrie.Format.Commit
 import Eyrie.Name
+import Eyrie.Record (Done (..))
 import Eyrie.Store
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook

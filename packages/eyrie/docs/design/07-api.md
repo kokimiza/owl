@@ -97,7 +97,8 @@ withNewRecord     :: Binding … -> RecordName -> Founder -> Draft
 withAdoptedRecord :: Application … -> Custody -> Store -> RecordName -> CommitId -> [ByteString]
                   -> (forall s. Done (Imported s …) -> IO a) -> IO (Either AdoptFailure a)
 
-data Done a = Done { result :: a, warnings :: [Warning] }
+data Done a
+completed :: Done a -> ([Warning] -> a -> b) -> b
 
 position   :: Record s … -> Set (CommitRef s)             -- 採用された先端
 locate     :: Record s … -> CommitId -> Maybe (CommitRef s) -- この記録にあれば、参照にする

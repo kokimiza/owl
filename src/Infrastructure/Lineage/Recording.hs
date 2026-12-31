@@ -386,7 +386,7 @@ recordPlanned desk at (PlannedRecord (Line r parent _ _ _) plan author' through'
         -- 追記は成立済み。控えの失敗で同じ復旧をもう一度書かせない。
         missing <- liftIO case through' of
             ThisDevice -> pure []
-            Recovering {} -> case Set.toList (position (result after) Set.\\ position r) of
+            Recovering {} -> case Set.toList (completed after (\_ next -> position next) Set.\\ position r) of
                 [top] ->
                     either (const [RecoveryChoiceUnconfirmed]) (const [])
                         <$> keepRecoveryChoice desk author' (refersTo top)

@@ -15,6 +15,7 @@ where
 
 import Control.Monad (when)
 import Control.Monad.Except (ExceptT (..), runExceptT, throwError, withExceptT)
+import Control.Monad.IO.Class (liftIO)
 import Data.ByteString (ByteString)
 import Data.Foldable (toList)
 import Data.Maybe (isJust)
@@ -24,6 +25,7 @@ import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
+import Eyrie.Sync qualified as Sync
 
 import Domain.Book.Step (judgedDirectory)
 import Domain.Book.Step.Directory (Page (OrganizationPage), notedOn)
@@ -79,7 +81,7 @@ answering desk (OpenLineage r _) peer hello send = runExceptT do
         RegisteredNow principal -> pure principal
         NotYetRegistered -> throwError (NotShared NotOneOfUs)
         NotServedNow -> throwError (NotShared NotServed)
-    map StorageNotice . warnings
+    (\done -> completed done \ws _ -> map StorageNotice ws)
         <$> withExceptT NotShared (ExceptT (respond r me them parcelLimit hello send))
 
 
@@ -103,28 +105,17 @@ receiving desk at lineage@(OpenLineage r _) bytes = runExceptT do
             )
     attached <- toList . attachedOnes <$> withExceptT NotAttached (ExceptT (attachedTo at))
     taken <- withExceptT KeysUnavailable (ExceptT (takeDelivered desk attached))
-    let
-        now = recordNow (imported (result got))
-    let
-        found = map findingNotice (findings (result got))
-    updated <-
-        if Set.null taken
-            then
-                pure
-                    ( noticed
-                        (noticesOf lineage)
-                        (OpenLineage now (map StorageNotice (warnings got) <> found))
-                    )
-            else
-                ( \done ->
-                    noticed
-                        (noticesOf lineage)
-                        ( OpenLineage
-                            (recordNow (result done))
-                            (map StorageNotice (warnings got <> warnings done) <> found)
-                        )
-                )
-                    <$> withExceptT (NotShared . NotTaken) (ExceptT (importCommits now []))
+    outcome <-
+        liftIO (Sync.afterDelivery got (if Set.null taken then Sync.NoKeysAdded else Sync.KeysAdded))
+    updated <- completed outcome \ws delivery -> do
+        let
+            accepted received now =
+                noticed (noticesOf lineage) $
+                    OpenLineage now (map StorageNotice ws <> map findingNotice (findings received))
+        case delivery of
+            Sync.ReceivedOnly received -> pure (accepted received (recordNow (imported received)))
+            Sync.Rechecked received again -> pure (accepted received (recordNow again))
+            Sync.RecheckFailed _ failure -> throwError (NotShared (NotTaken failure))
     if Map.null (recoveryConflicts updated)
         then pure updated
         else case updated of

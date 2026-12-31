@@ -366,7 +366,7 @@ withRecord' keys root peer book org i act = do
                 (custodyOf (deskOf keys peer book))
                 (localStore (recordOf root i))
             )
-            (act . result)
+            (\done -> completed done \_ record -> act record)
     pure
         (either (const (Left (Unreadable (folderOf root i) "the sandbox record cannot be opened"))) id result)
 
@@ -485,7 +485,7 @@ appendToSandboxRecord root sandbox signer draft r = do
                 ([ref], Just author) -> do
                     done <- append r ref author signer draft
                     pure case done of
-                        Right written -> case Set.toList (position (result written)) of
+                        Right written -> completed written \_ next -> case Set.toList (position next) of
                             [ref'] -> Right (sha256 (commitIdBytes (refersTo ref')))
                             _ -> Left (Unreadable (folderOf root (sandboxId sandbox)) "the sandbox record does not agree")
                         Left HeadsMoved -> Left (Stale [sandboxHead sandbox] [])

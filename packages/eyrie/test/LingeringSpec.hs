@@ -13,6 +13,7 @@ import Exchanging
 import Eyrie
 import Eyrie.Digest (standardMethods)
 import Eyrie.Format.Commit hiding (Commit)
+import Eyrie.Record (Done (..))
 import Eyrie.Store
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
