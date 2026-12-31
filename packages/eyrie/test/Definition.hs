@@ -12,7 +12,7 @@ import Data.Set (Set)
 import Data.Map.Lazy qualified as Map
 import Data.Set qualified as Set
 
-import Eyrie
+import Eyrie hiding (ancestorsOf)
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Scenario
 

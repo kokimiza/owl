@@ -125,10 +125,8 @@ ownFirst peer r = map fst . sortOn (\(top, count) -> (Down count, refersTo top))
         counted top = (top,) <$> withExceptT NotRead (ExceptT (foldCommits r (apart top) (\n _ -> n + 1) (0 :: Int)))
         -- ほかの先端にもある記録は、どの先端でも同じ数なので、数えない
         apart top =
-            Range
-                (Set.singleton top)
-                (Set.delete top (position r))
-                (any ((`Set.member` own) . Eyrie.author) . signedBy . lineage)
+            matching (any ((`Set.member` own) . Eyrie.author) . signedBy . lineage) $
+                excluding (Set.delete top (position r)) (rangeFrom (Set.singleton top))
         own =
             Set.fromList
                 [ p

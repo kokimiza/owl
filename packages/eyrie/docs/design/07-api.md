@@ -111,6 +111,18 @@ data Judgement s violation
 
 `reading`は、競合を一つの状態に見せかけない。`Agreed`でなければ、状態を取り出せない（FR-EYR-052）。
 
+### 履歴の範囲
+
+`Range s permission` は構築子を隠す。通帳で前回の確認点 `base` から今回の `top` までに増えた採用コミットを数える例。
+
+```haskell
+history r top base =
+    foldCommits r (excluding (Set.singleton base) (ancestorsOf (top :| [])))
+        (\n j -> if isAdopted (judgedAs j) then n + 1 else n) (0 :: Int)
+```
+
+`ancestorsOf` は指定点自身を含む。複数の点なら祖先の和集合を取る。`rangeFrom` は集合を受け取り、空なら対象は空。`rangeTips` は指定点を返す。`wholeRange` は除外された記録も含める。`excluding` は指定点とその祖先を差し引き、`matching` は足跡の条件を追加する。繰り返し指定すると除外は和集合、条件は論理積になる。読めなければ `Left Misread` を返す。
+
 ## 7.3 変える操作
 
 ```haskell

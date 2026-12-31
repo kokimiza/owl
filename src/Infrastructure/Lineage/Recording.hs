@@ -566,7 +566,7 @@ readBook desk (OpenLineage r _) = runExceptT do
         Agreed _ state -> pure (wholeRange r, state)
         Conflicted conflict -> do
             (top, state) <- ownLine (deskPeer desk) r conflict
-            pure ((wholeRange r) {upTo = Set.singleton top}, state)
+            pure (rangeFrom (Set.singleton top), state)
     withExceptT NotRead (ExceptT (chronicleOf (deskBook desk) range judged r))
 
 
@@ -585,7 +585,7 @@ readBranches desk (OpenLineage r _) = runExceptT do
                 (top,)
                     <$> withExceptT
                         NotRead
-                        (ExceptT (chronicleOf (deskBook desk) ((wholeRange r) {upTo = Set.singleton ref}) state r))
+                        (ExceptT (chronicleOf (deskBook desk) (rangeFrom (Set.singleton ref)) state r))
         )
         branches
 

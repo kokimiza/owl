@@ -132,7 +132,12 @@ module Eyrie
     , foldCommits
     , foldWithValues
     , precedes
-    , Range (..)
+    , Range
+    , rangeFrom
+    , ancestorsOf
+    , excluding
+    , matching
+    , rangeTips
     , wholeRange
     , Judged (..)
     , Misread (..)
