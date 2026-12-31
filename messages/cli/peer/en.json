@@ -101,7 +101,7 @@
     },
     "text": "Changed the role of {peer} (effective from membership epoch {epoch})."
   },
-  "revoked": {
+  "reviewInvitations":{"text":"Unused invitations from other devices remain. We recommend withdrawing them with owl actor withdraw INVITATION --reason REASON."},"revoked": {
     "$params": {
       "peer": "Text",
       "epoch": "Int"

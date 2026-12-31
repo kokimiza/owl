@@ -8,6 +8,7 @@ where
 
 import Control.Exception (bracket)
 import Data.Maybe (fromMaybe)
+import Data.Time.Clock (getCurrentTime)
 import Data.UUID.Types (UUID)
 import System.IO (hFlush, hGetEcho, hIsEOF, hIsTerminalDevice, hSetEcho, stderr, stdin, stdout)
 
@@ -29,6 +30,7 @@ import Interface.Controller.Subject (openBookAs)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Interface.Presenter.Peer.Membership
+import Query.ActorView (invitationViews)
 
 
 -- | hushway の実行ファイル、鍵の置き場、この端末、帳簿のフォルダ。
@@ -135,7 +137,10 @@ runPeers lang subject exe keys peer book = \case
                                 Right recovery ->
                                     revokeWithRotation session target reason' (reviewTrusted checked) recovery >>= \case
                                         Left err -> pure (presentPeerError lang err)
-                                        Right (_, epoch) ->
+                                        Right (saved, epoch) -> do
+                                            now <- getCurrentTime
+                                            let
+                                                views = invitationViews now (inactiveInvitations saved) (openedState saved)
                                             revocationReview keys book peer (unId target) trusted
                                                 >>= pure
                                                     . either
@@ -150,7 +155,7 @@ runPeers lang subject exe keys peer book = \case
                                                                 )
                                                                 2
                                                         )
-                                                        (presentRevoked lang target epoch)
+                                                        (presentRevoked lang target epoch views)
         where
             unId (Id u) = u
     where

@@ -34,9 +34,11 @@ import Domain.Shared.Id (Id (..), displayId)
 import Infrastructure.OpenBook (Failure (..), PeerError (..), RevocationReview (..))
 import Interface.Catalog.Cli.Peer
 import Interface.Catalog.Language (Language)
+import Interface.Presenter.Actor.Manage (presentInvitations)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Failure (plainLabels, presentFailure)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
+import Query.ActorView (InvitationProgress (AwaitingUse), InvitationView (..))
 
 
 presentMembers
@@ -100,8 +102,8 @@ presentRoleChanged lang peer (Epoch epoch) =
     Outcome (Notice Succeeded [roleChangedText lang (fromIntegral epoch) (displayId peer)]) 0
 
 
-presentRevoked :: Language -> PeerId -> Epoch -> RevocationReview -> Outcome
-presentRevoked lang peer (Epoch epoch) review =
+presentRevoked :: Language -> PeerId -> Epoch -> [InvitationView] -> RevocationReview -> Outcome
+presentRevoked lang peer (Epoch epoch) views review =
     Outcome
         ( Notice
             Succeeded
@@ -122,6 +124,9 @@ presentRevoked lang peer (Epoch epoch) review =
                     <> [ reviewTrustedText lang (displayId tx)
                        | Just tx <- [reviewTrusted review]
                        ]
+                    <> case filter ((== AwaitingUse) . invitationViewProgress) views of
+                        [] -> []
+                        remaining -> reviewInvitationsText lang : noticeLines (outcomeNotice (presentInvitations lang remaining))
             )
         )
         0

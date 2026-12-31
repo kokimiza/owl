@@ -14,16 +14,29 @@ import Data.UUID.Types qualified as UUID
 import Domain.Membership
 import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..), displayId)
-import Infrastructure.OpenBook (PeerError (..))
+import Infrastructure.OpenBook (PeerError (..), RevocationReview (..))
 import Interface.Catalog.Language (Language (..))
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Interface.Presenter.Peer.Membership
+import Query.ActorView (InvitationProgress (..), InvitationView (..))
 import Support.Fixtures (assured)
 
 
 spec :: Spec
 spec = do
+    it "端末失効後は未使用かつ有効な招待だけを示し、取り消しを勧める" do
+        let
+            invitation name = InvitationView (Id own) name (UTCTime (fromGregorian 2030 1 1) 0)
+            stopped = [invitation "Bob" InvitationInactive, invitation "Eve" Used, invitation "Tom" Lapsed]
+            review = RevocationReview [] [] [] [] Nothing
+            render lang views = T.unlines (noticeLines (outcomeNotice (presentRevoked lang (Id other) (Epoch 3) views review)))
+        for_ [Japanese, English] \lang -> do
+            render lang stopped `shouldSatisfy` (not . T.isInfixOf "owl actor withdraw")
+            let
+                message = render lang (invitation "Alice" AwaitingUse : stopped)
+            for_ ["Alice", "owl actor withdraw"] \name -> message `shouldSatisfy` T.isInfixOf name
+            for_ ["Bob", "Eve", "Tom"] \name -> message `shouldSatisfy` (not . T.isInfixOf name)
     describe "端末の一覧" do
         it "FR-MEM-003 失効済みは失効として示し、現役と混ぜない" do
             let

@@ -28,6 +28,7 @@ module Interface.Catalog.Cli.Peer
     , keyUnavailableText
     , notMemberText
     , roleChangedText
+    , reviewInvitationsText
     , revokedText
     , reviewHeadingText
     , reviewRecordText
@@ -163,6 +164,10 @@ notMemberText lang = notMember (localeOf lang)
 
 roleChangedText :: Language -> Int -> Text -> Text
 roleChangedText lang epoch peer = roleChanged (localeOf lang) epoch peer
+
+
+reviewInvitationsText :: Language -> Text
+reviewInvitationsText lang = reviewInvitations (localeOf lang)
 
 
 revokedText :: Language -> Int -> Text -> Text
