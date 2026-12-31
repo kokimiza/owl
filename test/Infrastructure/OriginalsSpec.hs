@@ -4,13 +4,14 @@ module Infrastructure.OriginalsSpec (spec) where
 
 import Data.Either (isLeft)
 import Data.Foldable (for_, toList)
-import Data.Maybe (isJust)
+import Data.Maybe (isJust, isNothing)
 import Data.Time.Calendar (Day, addDays, fromGregorian)
 import Data.Time.Clock (getCurrentTime)
 import System.Directory (listDirectory, removeFile)
 import System.FilePath ((</>))
 import Test.Hspec
 
+import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
 import Data.Csv qualified as Csv
@@ -23,8 +24,11 @@ import Domain.Book (bookEvidence, bookPreservation, bookStorage)
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Id (Id (..))
 import Domain.Shared.Money (Currency (..), Money (..))
+import Infrastructure.Crypto.KeyStore (KeyStore (..))
 import Infrastructure.OpenBook
 import Infrastructure.Storage.Local (requireOperation)
+import Infrastructure.Store.BookKey (currentEvidenceKey, evidenceKeyAt)
+import Infrastructure.Sync.Handler (sealEvidencePiece)
 import Interface.Catalog.Language (Language (English, Japanese))
 import Interface.Controller.Book.Status (runStatus)
 import Interface.Presenter.Book.Check (presentCheck)
@@ -138,6 +142,16 @@ spec = around withOriginal $ describe "electronic originals" do
         for_ [Japanese, English] \lang -> do
             linesShown <- displays lang
             for_ linesShown \shown -> shown `shouldNotSatisfy` T.isInfixOf "owl storage scan"
+    it "CR4 原本の保存と転送には帳簿の記録に対応する鍵が要る" \f -> do
+        let
+            Id evidenceId = f.evidence
+            otherKeys = testKeys {fetchSecret = const (pure (Right (Just (BA.convert (BS.replicate 32 7)))))}
+            incomplete = f.book {openedChronicle = Nothing, openedKeys = otherKeys}
+            seal b = sealEvidencePiece testKeys b evidenceId 0 3 "PDF"
+        seal f.book >>= (`shouldSatisfy` isJust)
+        fmap isNothing (currentEvidenceKey incomplete) `shouldReturn` True
+        fmap isNothing (evidenceKeyAt incomplete 1) `shouldReturn` True
+        fmap isNothing (sealEvidencePiece otherKeys incomplete evidenceId 0 3 "PDF") `shouldReturn` True
     describe "local provider" do
         it "FR-STG-001 registers a second disk and refuses the same identity twice" \f -> do
             let
