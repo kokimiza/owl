@@ -1,9 +1,11 @@
 -- | 届いた記録と、その本文が、書いた本人の名前になっているか（eyrie の設計書 8.11、AU6）。
 module Domain.Book.Step.AttributionSpec (spec) where
 
-import Data.Data (Data, cast, gmapT)
+import Data.Data (Data, Proxy (..), cast, gmapQ, gmapT, typeOf, typeRep)
 import Data.Foldable (for_, toList)
+import Data.List (sort)
 import Data.Maybe (fromMaybe)
+import Data.Text (Text)
 import Test.Hspec
 
 import Data.Map.Strict qualified as Map
@@ -21,6 +23,7 @@ import Domain.Shared.Actor (Actor (..), declaredUser)
 import Support.Fixtures
 import Support.History
 import Support.Personnel hiding (put)
+import Support.TypeWalk (Sample (..), fieldsLeadingTo)
 
 import Domain.Actor.Registry qualified as Person
 
@@ -28,6 +31,52 @@ import Domain.Actor.Registry qualified as Person
 spec :: Spec
 spec = describe "step for who wrote a record" do
     recorded <- runIO (historyTxs <$> richHistory)
+    it "AU6 checks every constructor and field path to an actor, including nested containers" do
+        (paths, missed) <-
+            fieldsLeadingTo (typeRep (Proxy @Actor)) (Sample (ActorEvent (Person.ActorSignedOut (mkId 1))))
+        missed `shouldBe` []
+        sort paths
+            `shouldBe` [ ("(:)", 1)
+                       , ("(:)", 2)
+                       , ("AccountingDecision", 2)
+                       , ("Acquisition", 3)
+                       , ("Assessment", 5)
+                       , ("AssessmentEvent", 1)
+                       , ("AssessmentProposed", 1)
+                       , ("DecisionEvent", 1)
+                       , ("DecisionInput", 9)
+                       , ("DecisionProposed", 1)
+                       , ("Evidence", 5)
+                       , ("EvidenceAcquired", 1)
+                       , ("EvidenceEvent", 1)
+                       , ("EvidenceVerified", 1)
+                       , ("Identified", 2)
+                       , ("IngestionEvent", 1)
+                       , ("Observation", 7)
+                       , ("ObservationIdentified", 3)
+                       , ("OriginalArtifact", 6)
+                       , ("PreservationEvent", 1)
+                       , ("PreservationRecord", 6)
+                       , ("PreservationRecorded", 1)
+                       , ("Reconciliation", 10)
+                       , ("ReconciliationConfirmed", 2)
+                       , ("ReconciliationConfirmedStatus", 1)
+                       , ("ReconciliationEvent", 1)
+                       , ("ReconciliationStarted", 1)
+                       , ("ReconciliationSupersededStatus", 2)
+                       , ("StatementImported", 2)
+                       , ("StorageEvent", 1)
+                       , ("Verification", 5)
+                       ]
+    it "AU6 preserves every actor in traversal order throughout the recorded history" do
+        let
+            reference :: Data a => a -> [Actor]
+            reference x
+                | Just actor <- cast x = [actor]
+                | typeOf x == typeRep (Proxy @Text) = []
+                | otherwise = concat (gmapQ reference x)
+        for_ recorded \(_, events) -> for_ events \event ->
+            actorsIn event `shouldBe` reference event
     let
         laptopToo = (Enrolled 0 0, Device laptop Bookkeeper)
         -- alice・bob は有効、carol は外した
