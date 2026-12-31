@@ -207,6 +207,12 @@ oldPhone = mkId 704
 
 spec :: Spec
 spec = describe "Infrastructure.Lineage.Exchange" do
+    it "FR-SYN-006 伝文が上限を1バイトでも超えたら取り込む前に断る" $
+        withDevices [(laptop, Owner)] \_ phone' _ -> do
+            let
+                oversized = BS.replicate (limitBytes parcelLimit + 1) 0
+            refused <- receiving (own phone') (localStore (place phone')) (book phone') oversized
+            either show (const "受け取った") refused `shouldBe` "NotShared (NotUnderstandable (Broken BadLength))"
     it "FR-MEM-005 分かれた二台が、それぞれ失効と鍵の更新をしても、渡し合えばどちらも両方を読める" $
         withDevices [(laptop, Owner), (tablet, Bookkeeper), (oldPhone, Bookkeeper)] \_ phone' devices -> do
             second <- lastOf "二台目" (take 1 devices)

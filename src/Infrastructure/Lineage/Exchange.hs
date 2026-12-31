@@ -13,12 +13,14 @@ module Infrastructure.Lineage.Exchange
     )
 where
 
+import Control.Monad (when)
 import Control.Monad.Except (ExceptT (..), runExceptT, throwError, withExceptT)
 import Data.ByteString (ByteString)
 import Data.Foldable (toList)
 import Data.Maybe (isJust)
 import Eyrie hiding (Judged, Refusal, Signed (..), Standpoint (..), Trouble)
 
+import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
@@ -84,6 +86,9 @@ answering desk (OpenLineage r _) peer hello send = runExceptT do
 -}
 receiving :: Desk -> Store -> OpenLineage -> ByteString -> IO (Either Trouble OpenLineage)
 receiving desk at lineage@(OpenLineage r _) bytes = runExceptT do
+    -- 付帯物を置く前に、送る側と同じ上限を確かめる。
+    when (BS.length bytes > limitBytes parcelLimit) $
+        throwError (NotShared (NotUnderstandable (Broken BadLength)))
     record <- maybe (throwError NoDeviceKey) pure (deskRecord desk)
     got <-
         withExceptT
