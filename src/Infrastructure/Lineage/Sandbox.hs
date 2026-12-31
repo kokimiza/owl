@@ -168,34 +168,33 @@ sandboxApplication
     -> Registry.OrganizationId
     -> Application Grant SandboxEvent (Maybe SandboxBook) SandboxViolation
 sandboxApplication book i org =
-    Application {
-        ruling =
-            Rules {
-                powers =
-                    Powers {
-                        mayControl = \_ _ -> \case
-                            Enrol _ -> True
-                            Entrust _ _ -> True
-                            _ -> False
-                        , mayResolve = \_ _ -> False
-                        , endorsing = \_ _ -> NoWord
-                        , isWeighty = const False
-                        }
-                , chosen = Map.empty
-                , rule = Eyrie.Rule Nothing stepped
-                }
-        , decodeEvent = either (const Nothing) Just . fromSandboxEvent
-        , controlOf = \case
-            Carrying carried -> controlIn' carried
-            _ -> Nothing
-        , reliesOn = \entry -> Map.singleton (spokenBy entry) (Set.singleton (May Write))
-        , erases = const Set.empty
-        , checkSignature = \case
-            Carrying carried -> checkedAgainst org carried
-            _ -> \_ _ -> Forged
-        , digests = standardDigests
-        , copying = Nothing
-        }
+    Definition.application
+        ( Rules {
+            powers =
+                Powers {
+                    mayControl = \_ _ -> \case
+                        Enrol _ -> True
+                        Entrust _ _ -> True
+                        _ -> False
+                    , mayResolve = \_ _ -> False
+                    , endorsing = \_ _ -> NoWord
+                    , isWeighty = const False
+                    }
+            , chosen = Map.empty
+            , rule = Eyrie.Rule Nothing stepped
+            }
+        )
+        Definition.Definition {
+            Definition.decodeEvent = either (const Nothing) Just . fromSandboxEvent
+            , Definition.controlOf = \case
+                Carrying carried -> controlIn' carried
+                _ -> Nothing
+            , Definition.reliesOn = \entry -> Map.singleton (spokenBy entry) (Set.singleton (May Write))
+            , Definition.erases = const Set.empty
+            , Definition.checkSignature = \case
+                Carrying carried -> checkedAgainst org carried
+                _ -> \_ _ -> Forged
+            }
     where
         controlIn' carried = case carried of
             Carried (HandingKey name to) _ ->

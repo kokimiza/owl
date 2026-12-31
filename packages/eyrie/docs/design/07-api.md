@@ -70,6 +70,22 @@ proposed events approver signer =
 
 `cosign` を重ねて同じ登録を二度指定すると `Left (DuplicateSigner …)` を返す。ここまでの構築は純粋で、署名は実際の書込み時に求める。
 
+イベントを定義するときは `Eyrie.Definition` を修飾して読み込む。規則とイベントの解釈を渡す。標準のダイジェストを使い、検証済みの写しは明示した場合だけ作る。
+
+```haskell
+import Eyrie.Definition qualified as D
+
+ledger = D.application rules D.Definition
+    { D.decodeEvent = decode
+    , D.controlOf = control
+    , D.reliesOn = requiredPermissions
+    , D.erases = erasedReferences
+    , D.checkSignature = verify
+    }
+```
+
+通帳の実例では `D.withCodec fastActs` を適用する。符号化を指定する場合は通常の復号と同じイベントを返すことを試験する。
+
 ## 7.2 開いた記録
 
 ```haskell

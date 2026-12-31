@@ -58,27 +58,26 @@ type Passbook = Record () Permission Act Balances Problem
 
 passbook :: Application Permission Act Balances Problem
 passbook =
-    Application {
-        ruling =
-            Rules {powers = powers bank, chosen = Map.empty, rule = Rule (start bankRule) stepped}
-        , decodeEvent = decoded
-        , controlOf = \case
-            Governing c _ -> Just c
-            _ -> Nothing
-        , reliesOn = \entry ->
-            Map.fromListWith Set.union $
-                (spokenBy entry, foldMap needed (spoken entry))
-                    : [(who, Set.singleton Approve) | Approving who <- spoken entry]
-        , erases = \case
-            Erasing ref -> Set.singleton ref
-            _ -> Set.empty
-        , checkSignature = \act message signature -> case act of
-            _ | signatureScheme signature /= sampleScheme -> UnknownScheme
-            Governing _ key | signatureBytes signature == signedWith key message -> Genuine
-            _ -> Forged
-        , digests = standardDigests
-        , copying = Just fastActs
-        }
+    Definition.withCodec fastActs $
+        Definition.application
+            (Rules {powers = powers bank, chosen = Map.empty, rule = Rule (start bankRule) stepped})
+            Definition.Definition {
+                Definition.decodeEvent = decoded
+                , Definition.controlOf = \case
+                    Governing c _ -> Just c
+                    _ -> Nothing
+                , Definition.reliesOn = \entry ->
+                    Map.fromListWith Set.union $
+                        (spokenBy entry, foldMap needed (spoken entry))
+                            : [(who, Set.singleton Approve) | Approving who <- spoken entry]
+                , Definition.erases = \case
+                    Erasing ref -> Set.singleton ref
+                    _ -> Set.empty
+                , Definition.checkSignature = \act message signature -> case act of
+                    _ | signatureScheme signature /= sampleScheme -> UnknownScheme
+                    Governing _ key | signatureBytes signature == signedWith key message -> Genuine
+                    _ -> Forged
+                }
     where
         stepped at entry s = foldM (acted at) s (spoken entry)
         acted at s = \case
