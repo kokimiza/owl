@@ -3,6 +3,8 @@ module Query.OriginalPlacesView
     ( OriginalPlacesView (..)
     , originalPlaces
     , singleLocationCount
+    , ErasureProgress (..)
+    , originalErasureProgress
     )
 where
 
@@ -11,9 +13,10 @@ import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
-import Domain.Book (BookState, bookEvidence, bookStorage)
+import Domain.Book (BookState, bookEvidence, bookOriginalErasure, bookStorage)
 import Domain.Book.Context (findUsableLocations, isOriginalRedacted)
-import Domain.Evidence (findAllEvidenceIds)
+import Domain.Evidence (EvidenceId, findAllEvidenceIds)
+import Domain.OriginalErasure (pendingLocations, sealEvidence, sealId, sealLocations, sealsOf)
 import Domain.Storage
     ( StorageId
     , StorageProvider
@@ -33,6 +36,24 @@ data OriginalPlacesView = OriginalPlacesView {
     -- ^ どの保存先にあるか記録のない原本の数
     }
     deriving stock (Eq, Show)
+
+
+-- | 利用不可の確定と、対象所在すべての削除確認を区別する。
+data ErasureProgress = SealedOriginal | DeletionConfirmed
+    deriving stock (Eq, Show)
+
+
+originalErasureProgress :: EvidenceId -> BookState -> Maybe ErasureProgress
+originalErasureProgress evidence state =
+    case filter ((== evidence) . sealEvidence) (sealsOf erased) of
+        [] -> Nothing
+        bodies
+            | any (not . Set.null . sealLocations) bodies
+            , all (\body -> null (pendingLocations (sealId body) erased)) bodies ->
+                Just DeletionConfirmed
+            | otherwise -> Just SealedOriginal
+    where
+        erased = bookOriginalErasure state
 
 
 -- | 帳簿全体で有効な所在の記録が一つだけの原本。到達可否や法定保存の判定とは独立。

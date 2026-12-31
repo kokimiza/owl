@@ -2,7 +2,8 @@
 
 -- | 文言：値の抹消（設計書 9.15.3）（正本は @messages/cli/originals/redact/@）。
 module Interface.Catalog.Cli.Originals.Redact
-    ( redactNeedsConfirmationText
+    ( erasureProgressText
+    , redactNeedsConfirmationText
     , redactLimitsText
     , redactDeclaredText
     , redactDeletedText
@@ -15,12 +16,19 @@ import Data.Text (Text)
 import Haraglide.TH (defaultSettings, haraglideDispatcher, settingsBaseLocale, settingsDirectory)
 
 import Interface.Catalog.Language (Language, localeOf)
+import Query.OriginalPlacesView (ErasureProgress (..))
 
 
 $( haraglideDispatcher
     defaultSettings {settingsDirectory = "messages/cli/originals/redact", settingsBaseLocale = "en"}
     ["en", "ja"]
  )
+
+
+erasureProgressText :: Language -> ErasureProgress -> Text
+erasureProgressText lang = \case
+    SealedOriginal -> originalSealed (localeOf lang)
+    DeletionConfirmed -> originalGone (localeOf lang)
 
 
 redactNeedsConfirmationText :: Language -> Text

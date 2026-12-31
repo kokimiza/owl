@@ -7,7 +7,7 @@ module Infrastructure.Lineage.RecordingSpec (spec) where
 import Control.Monad (foldM, when)
 import Data.Foldable (for_, toList, traverse_)
 import Data.List (isInfixOf)
-import Data.List.NonEmpty (NonEmpty (..))
+import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
 import Data.Maybe (isNothing, mapMaybe)
 import Eyrie hiding (Judged, Refusal, Standpoint (..), Trouble)
 import System.Directory (listDirectory, removeFile)
@@ -26,13 +26,15 @@ import Domain.Actor.Approval (ActorClaim (..))
 import Domain.Actor.Registry (ActorEvent (..), NewCredential (..))
 import Domain.Authority.Key (VerifyingKey (..))
 import Domain.Authority.Speaker (Speaker (..))
-import Domain.Book (bookIdentity)
+import Domain.Book (BookCommand (..), bookIdentity)
 import Domain.Book.Settings (bookId)
 import Domain.Book.Step (Judged (..))
 import Domain.Event (DomainEvent (..))
 import Domain.Membership
-import Domain.Shared.Actor (Actor (User))
+import Domain.Shared.Actor (Actor (User), declaredUser)
+import Domain.Shared.Change (ChangeCategory (ErrorCorrection))
 import Domain.Shared.Id (Id (..))
+import Domain.Shared.Ref (EntityRef (RefFact))
 import Infrastructure.Crypto.KeyStore
 import Infrastructure.Crypto.Recovery (newRecoveryCode)
 import Infrastructure.Lineage.Envelope
@@ -46,10 +48,15 @@ import Support.Fixtures
 import Support.Lineage
 import Support.PasskeyFixture
 import Support.Personnel (alice, bob)
+import Support.Stepping (decided, decisionInput, recordFact)
 import Support.Store (memoryKeyStore)
 import Support.TempDir (withTempDir)
 
 import Domain.Actor.Registry qualified as Person
+import Domain.Assessment qualified as Assessment
+import Domain.Decision qualified as Decision
+import Domain.Fact qualified as Fact
+import Domain.Policy qualified as Policy
 
 
 attachments :: Made -> IO [Attachment]
@@ -65,6 +72,55 @@ envelopeCounts made = do
 
 spec :: Spec
 spec = describe "Infrastructure.Lineage.Recording" do
+    it "C3 refuses a stale correction after its error assessment is replaced and the record reopened" $ making \made -> do
+        let
+            store = localStore (folder made)
+            statement book commands = do
+                state <- expectJust "agreed" (agreedOn book)
+                events <- expectJust "events" (nonEmpty (decided state commands))
+                pure (saying events)
+            write book commands = do
+                next <- statement book commands
+                recordIn (desk made) store book next >>= expectRight "record"
+            assessment =
+                Assessment.AssessmentInput
+                    ( Assessment.ErrorInput
+                        (RefFact (mkId 50) :| [])
+                        (Fact.KnowledgeInput (day 2027 3 1) Nothing)
+                        (Assessment.Yes why)
+                        (Assessment.Yes why)
+                        (Assessment.Undetermined why)
+                        Assessment.CurrentPeriodError
+                    )
+                    why
+                    []
+                    (declaredUser "owner")
+                    (day 2027 3 1)
+            correction =
+                (decisionInput (Decision.NoPosting (Just "軽微"))) {
+                    Decision.inputKind = Decision.NonRecognition
+                    , Decision.inputTreatment = Policy.NoEntry
+                    , Decision.inputChange = Just (ErrorCorrection (mkId 40 :| []))
+                    }
+        base <- write (held made) [recordFact 50]
+        assessed <-
+            write
+                base
+                [ WriteAssessment (Assessment.ProposeAssessment (mkId 40) assessment)
+                , WriteAssessment (Assessment.ConfirmAssessment (mkId 40))
+                ]
+        proposed <- write assessed [WriteDecision (Decision.ProposeDecision (mkId 60) correction)]
+        stale <- statement proposed [WriteDecision (Decision.ConfirmDecision (mkId 60) Nothing)]
+        replaced <-
+            write proposed [WriteAssessment (Assessment.SupersedeAssessment (mkId 40) (mkId 41) assessment why)]
+        let
+            reopen = openLineage (organization made) (desk made) store >>= expectRight "reopen"
+        again <- reopen
+        rejected <- recordIn (desk made) store again stale
+        either show (const "accepted") rejected `shouldSatisfy` ("ErrorAssessmentUnavailable" `isInfixOf`)
+        expected <- stateIn replaced
+        (reopen >>= stateIn) `shouldReturn` expected
+
     it "UC-001 INV-016 作った帳簿は、開き直しても同じ状態になる" $ making \made -> do
         first' <- stateIn (held made)
         again <- openLineage (organization made) (desk made) (localStore (folder made)) >>= expectRight "開く"

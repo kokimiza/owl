@@ -1,4 +1,10 @@
 {
+  "originalSealed": {
+    "text": "The original is unavailable. Deletion has not been confirmed at all targeted locations."
+  },
+  "originalGone": {
+    "text": "No original. Deletion was confirmed at all targeted locations. Choosing a different branch cannot restore it."
+  },
   "redactNeedsConfirmation": {
     "text": "Nothing has been deleted. Check the locations above and run the command again with --yes. The deletion cannot be undone."
   },
