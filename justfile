@@ -21,10 +21,10 @@ companions:
     cargo build --locked --manifest-path {{cargo_manifest}} -p hushway -p shittaka
 
 # owl-test は build-tool-depends で owl 本体も作る。
-test: companions
+test output="default": companions
     cargo nextest run --locked --manifest-path {{cargo_manifest}}
     cargo test --doc --locked --manifest-path {{cargo_manifest}}
-    cabal test all --disable-benchmarks
+    cabal test all --disable-benchmarks {{if output == "direct" { "--test-show-details=direct" } else { "" }}}
 
 # 編集中の Haskell のテストだけを名前で選ぶ。全件は just test。
 focus $pattern: companions
