@@ -45,6 +45,7 @@ import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
+import Steady.Utf8 qualified as Utf8
 
 import Application.Command.Book.CreateBook (createBook)
 import Application.Command.Transaction.RecordTransaction (recordTransaction)
@@ -96,7 +97,7 @@ measureIn once count dir = do
     kept <- doesFileExist entryFile
     entry <-
         if kept
-            then T.strip . TE.decodeUtf8 <$> BS.readFile entryFile
+            then T.strip . Utf8.decodeUtf8 <$> BS.readFile entryFile
             else do
                 createDirectoryIfMissing True root
                 (generated, entry) <- timedOnce (generate keys root count)

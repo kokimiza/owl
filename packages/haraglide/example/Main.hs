@@ -1,6 +1,5 @@
 module Main (main) where
 
-import Data.Maybe (fromJust)
 import System.IO (hSetEncoding, stdout, utf8)
 
 import Data.Text.IO qualified as TIO
@@ -22,12 +21,17 @@ main = do
     TIO.putStrLn (En.inbox 5)
     TIO.putStrLn (Ja.inbox 5)
     let
+        requireLocale = maybe (fail "Invalid example locale") pure . mkLocale
+    en <- requireLocale "en"
+    ja <- requireLocale "ja"
+    region <- requireLocale "ja-JP"
+    let
         locale =
             resolveLocale
-                [fromJust (mkLocale "en"), fromJust (mkLocale "ja")]
+                [en, ja]
                 LocalePreference {
                     preferredExplicit = Nothing
-                    , preferredEnvironment = [fromJust (mkLocale "ja-JP")]
-                    , preferredFallback = fromJust (mkLocale "en")
+                    , preferredEnvironment = [region]
+                    , preferredFallback = en
                     }
     TIO.putStrLn (Dispatch.greeting locale "yu")

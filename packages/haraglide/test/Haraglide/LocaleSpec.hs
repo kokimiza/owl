@@ -1,6 +1,6 @@
 module Haraglide.LocaleSpec (spec) where
 
-import Data.Maybe (fromJust)
+import Data.Foldable (traverse_)
 import Data.Text (Text)
 import Test.Hspec
 import Test.QuickCheck
@@ -12,7 +12,7 @@ import Haraglide.Plural
 
 
 loc :: Text -> Locale
-loc = fromJust . mkLocale
+loc = maybe (error "Invalid test locale") id . mkLocale
 
 
 spec :: Spec
@@ -23,7 +23,7 @@ spec = do
             localeTag <$> mkLocale "en" `shouldBe` Just "en"
             localeTag <$> mkLocale "zh-hant-tw" `shouldBe` Just "zh-Hant-TW"
         it "rejects malformed tags" do
-            mapM_
+            traverse_
                 (\t -> mkLocale t `shouldBe` Nothing)
                 ["", "e", "en-", "-en", "en--US", "123", "en_US", "en US", "abcdefghi"]
         it "exposes the language subtag" do
@@ -78,7 +78,7 @@ spec = do
             pluralCategory (loc "en") 0 `shouldBe` Just Other
             pluralCategory (loc "en") 2 `shouldBe` Just Other
         it "classifies Japanese cardinals" do
-            mapM_
+            traverse_
                 (\n -> pluralCategory (loc "ja") n `shouldBe` Just Other)
                 [0, 1, 2, 100]
         it "returns Nothing for locales without a built-in table" do

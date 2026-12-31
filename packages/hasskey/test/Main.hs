@@ -973,7 +973,7 @@ securityTests = do
     run "Security tunnel: the upgrade capture keeps chunks in order up to its cap" $
         let
             capture =
-                foldl
+                foldl'
                     Tunnel.addUpgradeChunk
                     Tunnel.emptyUpgradeCapture
                     [BS.replicate 8_000 97, BS.replicate 8_000 98, BS.replicate 384 99]
@@ -987,12 +987,12 @@ securityTests = do
     run "Security tunnel: an upgrade capture over 16 KiB is discarded, not truncated" $
         let
             capture =
-                foldl
+                foldl'
                     Tunnel.addUpgradeChunk
                     Tunnel.emptyUpgradeCapture
                     [BS.replicate 16_384 97, BS.singleton 98]
             manySmall =
-                foldl
+                foldl'
                     Tunnel.addUpgradeChunk
                     Tunnel.emptyUpgradeCapture
                     (replicate 200 (BS.replicate 100 97))

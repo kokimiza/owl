@@ -29,7 +29,7 @@ module Haraglide.Internal.Model
 where
 
 import Data.ByteString (ByteString)
-import Data.Char (isAlpha, isAlphaNum, isLower, toLower, toUpper)
+import Data.Char (intToDigit, isAlpha, isAlphaNum, isLower, toLower, toUpper)
 import Data.Map.Strict (Map)
 import Data.Set (Set)
 import Data.Text (Text)
@@ -151,7 +151,7 @@ escapeControls = T.concatMap escape
         showHex n
             | n < 16 = [digit n]
             | otherwise = showHex (n `div` 16) <> [digit (n `mod` 16)]
-        digit n = "0123456789abcdef" !! n
+        digit = intToDigit
 
 
 -- | Parse a catalog with base-locale semantics and built-in plural tables.
