@@ -77,6 +77,8 @@ spec = do
                 traverse_
                     (\parcel -> syncParcel secondHandler (devicePeer owner) parcel `shouldReturn` False)
                     parcels
+                syncDrain ownerHandler
+                syncDrain secondHandler
                 second `hasEverythingOf` owner
         it "FR-MEM-003 失効した相手には、一覧・告知・原本・伝文を渡さず、接続を切る" $
             withThree \code owner second third -> do

@@ -7,6 +7,7 @@ module Infrastructure.Sync.LargeReportSpec (spec) where
 import Control.Concurrent.Chan (newChan, readChan, writeChan)
 import Control.Monad (foldM)
 import Data.Foldable (for_)
+import Data.IORef (newIORef, readIORef, writeIORef)
 import Data.Text (Text)
 import Data.Time.Calendar (fromGregorian)
 import System.Timeout (timeout)
@@ -102,6 +103,7 @@ exchange mine theirs wanted = do
     any0 <- address "0"
     addresses <- newChan
     received <- newChan
+    drained <- newIORef False
     let
         handlerFor d = bookSyncHandler (deviceKeys d) (deviceRoot d) (devicePeer d) (deviceActor d)
     myHandler <- handlerFor mine
@@ -122,7 +124,8 @@ exchange mine theirs wanted = do
         count = length . openedTxHistory <$> open theirs
         watching =
             theirHandler {
-                syncParcel = \from bytes -> do
+                syncDrain = syncDrain theirHandler >> writeIORef drained True
+                , syncParcel = \from bytes -> do
                     cut <- syncParcel theirHandler from bytes
                     writeChan received ()
                     pure cut
@@ -132,7 +135,7 @@ exchange mine theirs wanted = do
             readChan received
             now <- count
             if now >= wanted then pure now else settle
-    withEngine (config mine myHandler []) (EngineEvents heard (const (pure ()))) \_ -> do
+    result <- withEngine (config mine myHandler []) (EngineEvents heard (const (pure ()))) \_ -> do
         at <- timeout 10000000 (readChan addresses) >>= maybe (fail "not listening") pure
         dial <- maybe (fail "address") pure (parseAddress at)
         withEngine
@@ -141,6 +144,8 @@ exchange mine theirs wanted = do
             \_ ->
                 -- 最初の接続に失敗すると、hushway は 30 秒待ってからつなぎ直す（9.9.2）。それを越えるまで待つ
                 timeout 180000000 settle >>= maybe (fail "report did not arrive") pure
+    readIORef drained `shouldReturn` True
+    pure result
     where
         address :: Text -> IO Address
         address port = maybe (fail "address") pure (parseAddress ("127.0.0.1:" <> port))

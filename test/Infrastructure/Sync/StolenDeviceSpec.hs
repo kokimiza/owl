@@ -230,6 +230,7 @@ spec = parallel $ describe "FR-MEM-003 FR-MEM-004 9.8.5 端末の盗難と復旧
                 syncAuthenticated theirsHandler (devicePeer replacement)
                     >>= expectJust "a greeting"
             (parcels, cut) <- syncGreeting handler (devicePeer theirs) hello
+            syncDrain handler
             parcels `shouldBe` []
             cut `shouldBe` False
             membership <- bookMembership . openedState <$> open replacement

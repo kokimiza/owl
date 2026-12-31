@@ -13,9 +13,20 @@ module Infrastructure.Sync.Handler
     )
 where
 
-import Control.Concurrent (forkIO, threadDelay)
-import Control.Monad (void, when)
+import Control.Concurrent (forkIOWithUnmask, threadDelay)
+import Control.Concurrent.MVar
+    ( MVar
+    , isEmptyMVar
+    , modifyMVarMasked_
+    , newEmptyMVar
+    , newMVar
+    , putMVar
+    , readMVar
+    )
+import Control.Exception (finally)
+import Control.Monad (filterM, void, when)
 import Data.ByteString (ByteString)
+import Data.Foldable (traverse_)
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
 import Data.Maybe (isJust, isNothing)
 import Eyrie (ShareFailure (..), Warning (ErasureUnchecked), commitIdBytes, localStore, summary)
@@ -79,12 +90,13 @@ data ExchangeState = ExchangeState {
     heldNotices :: IORef [Notice]
     , exchangeGeneration :: IORef Int
     , settlingScheduled :: IORef Bool
+    , settlingWorkers :: MVar [MVar ()]
     }
 
 
 bookSyncHandler :: KeyStore -> FilePath -> UUID.UUID -> Actor -> IO SyncHandler
 bookSyncHandler keys root peer actor = do
-    state <- ExchangeState <$> newIORef [] <*> newIORef 0 <*> newIORef False
+    state <- ExchangeState <$> newIORef [] <*> newIORef 0 <*> newIORef False <*> newMVar []
     pure
         SyncHandler {
             syncInventory = \from -> ([],) <$> maybe (pure False) refused from
@@ -103,6 +115,7 @@ bookSyncHandler keys root peer actor = do
             , syncLeaseAnnounced = receiveLease keys root peer actor
             , syncNotices = noticeChecks <$> readIORef (heldNotices state)
             , syncSettled = const (pure True)
+            , syncDrain = readMVar (settlingWorkers state) >>= traverse_ readMVar
             }
     where
         openedRecord = do
@@ -203,7 +216,13 @@ bookSyncHandler keys root peer actor = do
                 atomicModifyIORef' (exchangeGeneration state) \n -> (n + 1, n + 1)
             already <-
                 atomicModifyIORef' (settlingScheduled state) \scheduled -> (True, scheduled)
-            when (not already) $ void $ forkIO (waitThenSettle state generation)
+            -- 待ちが解けた後、統合中にも次の待ちが始まる。実行中の分も追跡する。
+            when (not already) $ modifyMVarMasked_ (settlingWorkers state) \workers -> do
+                active <- filterM isEmptyMVar workers
+                done <- newEmptyMVar
+                void $ forkIOWithUnmask \unmask ->
+                    unmask (waitThenSettle state generation) `finally` putMVar done ()
+                pure (done : active)
 
         waitThenSettle state generation = do
             wait <- mergeWait

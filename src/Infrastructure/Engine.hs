@@ -49,7 +49,7 @@ import Control.Concurrent.MVar
     , takeMVar
     , tryReadMVar
     )
-import Control.Exception (IOException, bracket, try)
+import Control.Exception (IOException, bracket, finally, try)
 import Data.ByteString (ByteString)
 import Data.Foldable (traverse_)
 import Data.Text (Text)
@@ -78,7 +78,16 @@ withEngine config events body = do
             <*> newMVar []
             <*> newEmptyMVar
             <*> newMVar (0, Map.empty)
-    bracket (forkIO (supervise config events engine >>= putMVar (engineGivenUp engine))) killThread \_ -> body engine
+    stopped <- newEmptyMVar
+    let
+        run = supervise config events engine >>= putMVar (engineGivenUp engine)
+        -- killThread は例外の送達までしか待たない。受信側が始末を追加できなくなってから、
+        -- 帳簿のロックを取る最後の処理まで待ち、呼び手にフォルダを返す。
+        stop worker = do
+            killThread worker
+            readMVar stopped
+            syncDrain (engineSync config)
+    bracket (forkIO (run `finally` putMVar stopped ())) stop \_ -> body engine
 
 
 {- | 自端末の帳簿の更新を告知する。hushway が動いていなければ 'False' を返し、

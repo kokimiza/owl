@@ -286,6 +286,8 @@ spec = parallel $ describe "FR-SYN-005 FR-SYN-006 3 台以上の構成員と鍵"
             for_ parcels \parcel ->
                 syncParcel restoredHandler (devicePeer second) parcel
                     `shouldReturn` False
+            syncDrain secondHandler
+            syncDrain restoredHandler
             notices <- syncNotices restoredHandler
             notices `shouldContain` [BehindControlFound]
             -- 失われた記録は同期で戻る

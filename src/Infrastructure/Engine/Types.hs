@@ -88,6 +88,8 @@ data SyncHandler = SyncHandler {
       syncNotices :: IO [TrustCheck]
     , -- 正本が 'watchBook' の何巡の間変わっていないか。もう知らせなくてよければ 'True'
       syncSettled :: Int -> IO Bool
+    , -- 受信を止めた後、すでに予約した始末と統合がすべて終わるまで待つ。
+      syncDrain :: IO ()
     }
 
 
@@ -124,6 +126,7 @@ noSync =
         (\_ _ -> pure ())
         (pure [])
         (const (pure True))
+        (pure ())
 
 
 data EngineConfig = EngineConfig {
