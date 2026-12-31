@@ -1,4 +1,10 @@
 {
+  "singleLocation": {
+    "text": "Originals with only one recorded location in this book: {count}. Check owl storage locate EVD and manually copy the original to a separate secure location. Register it with owl storage add local DIR, then record the copy with owl storage scan --storage ID --disk DIR. The number of locations alone does not establish legal compliance.",
+    "$params": {
+      "count": "Int"
+    }
+  },
   "noLocation": {
     "text": "There is no active location for the selected originals."
   },

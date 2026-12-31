@@ -25,11 +25,15 @@ import Domain.Shared.Id (Id (..))
 import Domain.Shared.Money (Currency (..), Money (..))
 import Infrastructure.OpenBook
 import Infrastructure.Storage.Local (requireOperation)
-import Interface.Catalog.Language (Language (Japanese))
+import Interface.Catalog.Language (Language (English, Japanese))
+import Interface.Controller.Book.Status (runStatus)
+import Interface.Presenter.Book.Check (presentCheck)
 import Interface.Presenter.Evidence.Search (presentOriginal)
 import Query.EvidenceSearch (searchEvidence)
 import Query.OriginalPlacesView (OriginalPlacesView (..), originalPlaces)
 import Support.AppFixtures (createRequest)
+import Support.Commands (said)
+import Support.Platform (hushwayExecutable)
 import Support.Store (storedTxCount, testKeys, testPeer)
 import Support.TempDir (withTempDir)
 
@@ -110,6 +114,30 @@ measures f = do
 
 spec :: Spec
 spec = around withOriginal $ describe "electronic originals" do
+    it "AC-124 FR-STG-008 shows one recorded location until a manual copy is scanned" \f -> do
+        exe <- hushwayExecutable
+        now <- getCurrentTime
+        let
+            folder = f.root </> "external"
+            displays lang = do
+                status <- runStatus lang testKeys testPeer f.root Nothing
+                checked <- checkBook testKeys testPeer now f.root
+                pure [said status, said (presentCheck lang checked)]
+        for_ [(Japanese, "1か所だけの原本は 1 件"), (English, "only one recorded location in this book: 1")] \(lang, label) -> do
+            linesShown <- displays lang
+            for_ linesShown \shown -> do
+                shown `shouldSatisfy` T.isInfixOf label
+                shown `shouldSatisfy` T.isInfixOf "owl storage scan --storage ID --disk DIR"
+        (registered, provider) <- expectRight (registerDisk f.book S.LocalFilesystem folder)
+        length (locations f registered) `shouldBe` 1
+        BS.writeFile (folder </> "copy.pdf") "PDF bytes"
+        report <- expectRight (scanOriginals exe testKeys testPeer registered provider folder False)
+        scanRecorded report `shouldBe` 1
+        saved <- reopen f.root
+        length (locations f saved) `shouldBe` 2
+        for_ [Japanese, English] \lang -> do
+            linesShown <- displays lang
+            for_ linesShown \shown -> shown `shouldNotSatisfy` T.isInfixOf "owl storage scan"
     describe "local provider" do
         it "FR-STG-001 registers a second disk and refuses the same identity twice" \f -> do
             let

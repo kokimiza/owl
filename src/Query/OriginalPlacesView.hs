@@ -2,6 +2,7 @@
 module Query.OriginalPlacesView
     ( OriginalPlacesView (..)
     , originalPlaces
+    , singleLocationCount
     )
 where
 
@@ -32,6 +33,12 @@ data OriginalPlacesView = OriginalPlacesView {
     -- ^ どの保存先にあるか記録のない原本の数
     }
     deriving stock (Eq, Show)
+
+
+-- | 帳簿全体で有効な所在の記録が一つだけの原本。到達可否や法定保存の判定とは独立。
+singleLocationCount :: BookState -> Int
+singleLocationCount state =
+    length [() | e <- findAllEvidenceIds (bookEvidence state), [_] <- [findUsableLocations e state]]
 
 
 originalPlaces :: BookState -> OriginalPlacesView

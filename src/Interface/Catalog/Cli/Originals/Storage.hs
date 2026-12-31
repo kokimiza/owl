@@ -2,7 +2,8 @@
 
 -- | 文言：保存先の所在・検証・走査（設計書 9.12）（正本は @messages/cli/originals/storage/@）。
 module Interface.Catalog.Cli.Originals.Storage
-    ( noLocationText
+    ( singleLocationLines
+    , noLocationText
     , providerText
     , operationText
     , availabilityText
@@ -35,6 +36,10 @@ $( haraglideDispatcher
     defaultSettings {settingsDirectory = "messages/cli/originals/storage", settingsBaseLocale = "en"}
     ["en", "ja"]
  )
+
+
+singleLocationLines :: Language -> Int -> [Text]
+singleLocationLines lang count = [singleLocation (localeOf lang) count | count > 0]
 
 
 noLocationText :: Language -> Text

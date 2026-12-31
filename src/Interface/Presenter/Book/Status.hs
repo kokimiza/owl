@@ -18,6 +18,7 @@ import Domain.Period.FiscalYear (PeriodId (..), PeriodLookupResult (..), PeriodS
 import Domain.Reconciliation (RecResult (..))
 import Domain.Shared.Money (minor)
 import Interface.Catalog.Book.Maintenance (MaintenanceMessage, maintenanceText)
+import Interface.Catalog.Cli.Originals (singleLocationLines)
 import Interface.Catalog.Cli.Status
 import Interface.Catalog.Journal.JournalList (groupDigits)
 import Interface.Catalog.Language (Language)
@@ -59,15 +60,17 @@ presentStatus lang accountText store v =
     , say (Drafts (statusDraftJournals v))
     , say EvidenceHeading
     , say (Missing (statusMissingEvidence v))
-    , say PreservationHeading
-    , say (Electronic (statusElectronic v))
-    , say (PreservationOpen (statusPreservationOpen v))
-    , say (DraftRules (statusDraftRules v))
-    , say (OpenItemsHeading (T.show (statusAsOf v)))
-    , say (Payables (groupDigits (statusPayables v)))
-    , say (Receivables (groupDigits (statusReceivables v)))
-    , say (Overdue (statusOverdue v))
     ]
+        <> singleLocationLines lang (statusSingleLocation v)
+        <> [ say PreservationHeading
+           , say (Electronic (statusElectronic v))
+           , say (PreservationOpen (statusPreservationOpen v))
+           , say (DraftRules (statusDraftRules v))
+           , say (OpenItemsHeading (T.show (statusAsOf v)))
+           , say (Payables (groupDigits (statusPayables v)))
+           , say (Receivables (groupDigits (statusReceivables v)))
+           , say (Overdue (statusOverdue v))
+           ]
         <> [say (LaterEntries (statusLater v)) | statusLater v > 0]
         <> [say ReconciliationHeading]
         <> case statusReconciled v of
