@@ -8,6 +8,7 @@ module ScopeSpec (spec) where
 
 import Control.Exception (TypeError (..), evaluate, try)
 import Data.Coerce (coerce)
+import Data.Foldable (for_)
 import Data.List (isInfixOf)
 import Data.List.NonEmpty (NonEmpty (..))
 import Test.Hspec
@@ -21,6 +22,8 @@ import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
 import Passbooks (bookName, custodian, foundingFor, onDisk)
 
+import Eyrie.Access qualified as Access
+
 
 spec :: Spec
 spec = describe "FR-EYR-094 記録の取り違えを、型で防ぐ" do
@@ -31,6 +34,9 @@ spec = describe "FR-EYR-094 記録の取り違えを、型で防ぐ" do
             case current r of
                 Agreed _ _ -> pure ()
                 Conflicted _ -> expectationFailure "根だけで競合した"
+            for_ (position r) \ref -> do
+                fmap (holds (theirs r) Manage) (Access.authorityAt r ref) `shouldBe` Just True
+                Access.keyNameAt r ref `shouldReturn` Right (sampleRecordKey 1 >>= nameOfKey bookName)
             wrote <- traverse (\h -> append r h (theirs r) (signerFor "founder") five) (Set.toList (position r))
             case wrote of
                 [Right (Done r' _)] -> do

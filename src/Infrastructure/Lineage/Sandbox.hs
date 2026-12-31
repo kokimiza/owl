@@ -57,6 +57,7 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
 import Eyrie qualified
+import Eyrie.Access qualified as Access
 import Eyrie.Definition qualified as Definition
 import Steady.Utf8 qualified as Utf8
 
@@ -499,7 +500,7 @@ authorOf
     -> Maybe Principal
 authorOf r = case Set.toList (position r) of
     [ref] -> do
-        authority <- authorityOf (calculated r) (refersTo ref)
+        authority <- Access.authorityAt r ref
         case Map.keys (everyEnrolment authority) of
             [author] -> Just author
             _ -> Nothing

@@ -140,6 +140,10 @@ data Judgement s violation
 
 `reading`は、競合を一つの状態に見せかけない。`Agreed`でなければ、状態を取り出せない（FR-EYR-052）。
 
+### 指定した時点の権限と鍵
+
+`Eyrie.Access` の `authorityAt record ref` は指定したコミットでの権限を返す。追記時に改めて検査する。`keyNameAt record ref` は送れる封筒の鍵名を返す。封筒を渡せない場合は `WithheldEnvelope`、読めない場合は `UnreadableHeader`、鍵名が一致しない場合は `DifferentKeys` を返す。
+
 ### 履歴の範囲
 
 `Range s permission` は構築子を隠す。通帳で前回の確認点 `base` から今回の `top` までに増えた採用コミットを数える例。

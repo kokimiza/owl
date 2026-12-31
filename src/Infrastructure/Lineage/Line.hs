@@ -16,6 +16,7 @@ import Eyrie hiding (Judged, Refusal, Signed (..), Standpoint (..), Trouble)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Eyrie qualified
+import Eyrie.Access qualified as Access
 
 import Domain.Authority (Subject (..), subjectOf)
 import Domain.Book.Step (Judged (..))
@@ -93,7 +94,7 @@ lineOn r directory top =
     maybe
         (throwError InConflict)
         (\now -> pure (Line r top directory now []))
-        (authorityOf (calculated r) (refersTo top))
+        (Access.authorityAt r top)
 
 
 {- | 使える鍵を作り直す記録を、この先端に書けるなら、その中身。ほかの系列で使い終えた復旧の鍵は、止められないので、その系列の
@@ -130,7 +131,7 @@ ownFirst peer r = map fst . sortOn (\(top, count) -> (Down count, refersTo top))
         own =
             Set.fromList
                 [ p
-                | Just now <- map (authorityOf (calculated r) . refersTo) tops
+                | Just now <- map (Access.authorityAt r) tops
                 , (p, enrolment) <- Map.toList (everyEnrolment now)
                 , Just (Device d _) <- [subjectOf (permitted (grants enrolment))]
                 , d == peer

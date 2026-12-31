@@ -23,6 +23,7 @@ library
     hs-source-dirs:     api
     exposed-modules:
         Eyrie
+        Eyrie.Access
         Eyrie.Definition
         Eyrie.Sync
     build-depends:

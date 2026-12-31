@@ -59,6 +59,7 @@ import Eyrie hiding (Judged, Refusal, Signed (..), Standpoint (..), Trouble)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Eyrie qualified
+import Eyrie.Access qualified as Access
 import Eyrie.Definition qualified as Definition
 
 import Domain.Actor.Registry (ActorId, CredentialId, InvitationId, OrganizationId)
@@ -226,17 +227,17 @@ recordKeyNameFor (OpenLineage r _) tx =
     foldCommits r (wholeRange r) findTransaction [] >>= \case
         Left _ -> pure (Left (Faulty "record history is unreadable"))
         Right [] -> pure (Right Nothing)
-        Right [wanted] ->
-            envelopesFor r maxBound [wanted] >>= \case
-                Left (OfferUnread failure) -> pure (Left failure)
-                Left OfferMoved -> pure (Left (Faulty "record envelope moved while reading"))
-                Left (OfferLocked _) -> pure (Left (Faulty "record envelope key is unavailable"))
-                Right batch -> case traverse (fmap headerKey . readHeader) (carried batch) of
-                    Left _ -> pure (Left (Faulty "record envelope is unreadable"))
-                    Right [] -> pure (Right Nothing)
-                    Right (key : keys)
-                        | all (== key) keys -> pure (Right (Just key))
-                        | otherwise -> pure (Left (Faulty "record key headers disagree"))
+        Right [wanted] -> case locate r wanted of
+            Nothing -> pure (Left (Faulty "record history moved while reading"))
+            Just ref ->
+                Access.keyNameAt r ref >>= \case
+                    Left (Access.CannotOffer (OfferUnread failure)) -> pure (Left failure)
+                    Left (Access.CannotOffer OfferMoved) -> pure (Left (Faulty "record envelope moved while reading"))
+                    Left (Access.CannotOffer (OfferLocked _)) -> pure (Left (Faulty "record envelope key is unavailable"))
+                    Left Access.UnreadableHeader -> pure (Left (Faulty "record envelope is unreadable"))
+                    Left Access.DifferentKeys -> pure (Left (Faulty "record key headers disagree"))
+                    Left Access.WithheldEnvelope -> pure (Right Nothing)
+                    Right key -> pure (Right key)
         Right _ -> pure (Left (Faulty "transaction identifier is ambiguous"))
     where
         findTransaction found one =
