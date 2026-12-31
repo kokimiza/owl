@@ -148,13 +148,31 @@ openLineageAt :: Depth -> OrganizationId -> Desk -> Store -> IO (Either Trouble 
 openLineageAt depth org desk at = runExceptT do
     attached <- toList . attachedOnes <$> withExceptT NotAttached (ExceptT (attachedTo at))
     _ <- withExceptT KeysUnavailable (ExceptT (takeDelivered desk attached))
-    initial <- openWithChoices depth org desk at Map.empty
-    held <- reconsiderRecoveryAt depth org desk at initial
+    held <-
+        withExceptT selectionTrouble . ExceptT $
+            withRecordChoosing
+                depth
+                (bindRecord (bookApplication (deskBook desk) org Map.empty) (custodyOf desk) at)
+                (savedSelections desk)
+                ( \done ->
+                    pure
+                        ( completed done \_ r ->
+                            noticed [RecoveryDiverged | not (Map.null (Access.selectedUses r))] (openedBook done)
+                        )
+                )
     -- 通常は読める範囲を返すが、全検査では一部だけの状態を成功としない。
     case held of
         OpenLineage r _ ->
             when (depth == Whole && not (null (problems r))) (throwError (IncompleteRecord (lackedKeys held)))
     liftIO (delivering desk at held >>= compared desk)
+
+
+selectionTrouble :: SelectionFailure Trouble -> Trouble
+selectionTrouble = \case
+    SelectionOpenFailed _ failure -> NotOpened failure
+    SelectionReadFailed _ failure -> failure
+    OutsideCandidates {} -> InConflict
+    AlreadySelected -> InConflict
 
 
 openWithChoices
@@ -175,10 +193,15 @@ recoveryConflicts (OpenLineage r _) = contested (calculated r)
 reconsiderRecoveryAt
     :: Depth -> OrganizationId -> Desk -> Store -> OpenLineage -> ExceptT Trouble IO OpenLineage
 reconsiderRecoveryAt depth org desk at held = do
-    choices <- Map.mapMaybe id <$> Map.traverseWithKey selected (recoveryConflicts held)
+    choices <- ExceptT (savedSelections desk (recoveryConflicts held))
     if Map.null choices
         then pure held
         else noticed (RecoveryDiverged : noticesOf held) <$> openWithChoices depth org desk at choices
+
+
+savedSelections
+    :: Desk -> Map Principal (Set CommitId) -> IO (Either Trouble (Map Principal CommitId))
+savedSelections desk candidates = runExceptT $ Map.mapMaybe id <$> Map.traverseWithKey selected candidates
     where
         selected principal uses = do
             saved <- withExceptT KeysUnavailable (ExceptT (recoveryChoice desk principal))

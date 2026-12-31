@@ -112,6 +112,8 @@ module Eyrie
     , bindRecord
     , Founder (..)
     , withRecord
+    , withRecordChoosing
+    , SelectionFailure (..)
     , withNewRecord
     , Depth (..)
     , openedAt
@@ -255,7 +257,7 @@ import Eyrie.Judge.Authority
 import Eyrie.Judge.Judgement
 import Eyrie.Name
 import Eyrie.Offer
-import Eyrie.Open (OpenFailure (..))
+import Eyrie.Open (OpenFailure (..), SelectionFailure (..))
 import Eyrie.Pack
 import Eyrie.Range
 import Eyrie.Record

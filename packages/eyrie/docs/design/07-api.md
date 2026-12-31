@@ -141,6 +141,12 @@ data Judgement s violation
 
 `reading`は、競合を一つの状態に見せかけない。`Agreed`でなければ、状態を取り出せない（FR-EYR-052）。
 
+### 一度だけ使える主体の選択
+
+`withRecordChoosing depth binding choose visit` は選択のない規則で開き、`choose` に主体ごとの候補を渡す。返すのは選択した主体とコミットの対応だけ。空ならそのまま、選択があれば同じ読取り結果から採否を計算し直す。`Eyrie.Access.selectedUses` で適用した選択を確認する。
+
+候補外は `OutsideCandidates`、控えを読めなければ `SelectionReadFailed`、開けなければ `SelectionOpenFailed`。既に選択を指定した規則は `AlreadySelected` で断る。失敗までに出た警告も返す。選択は履歴に書かない。
+
 ### 指定した時点の権限と鍵
 
 `Eyrie.Access` の `authorityAt record ref` は指定したコミットでの権限を返す。追記時に改めて検査する。`keyNameAt record ref` は送れる封筒の鍵名を返す。封筒を渡せない場合は `WithheldEnvelope`、読めない場合は `UnreadableHeader`、鍵名が一致しない場合は `DifferentKeys` を返す。

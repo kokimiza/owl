@@ -1,12 +1,15 @@
 -- | 記録の中の一点で、権限と封筒の鍵名を調べる。
-module Eyrie.Access (authorityAt, keyNameAt, HeaderFailure (..)) where
+module Eyrie.Access (authorityAt, keyNameAt, HeaderFailure (..), selectedUses) where
 
-import Eyrie.Commit (KeyName)
+import Data.Map.Strict (Map)
+
+import Eyrie.Application (ruling)
+import Eyrie.Commit (CommitId, KeyName, Principal)
 import Eyrie.Format.Envelope (headerKey, readHeader)
-import Eyrie.Judge (authorityOf)
+import Eyrie.Judge (authorityOf, chosen)
 import Eyrie.Judge.Authority (Authority)
 import Eyrie.Offer (Batch (..), OfferFailure, envelopesFor)
-import Eyrie.Record (CommitRef, Record, calculated, refersTo)
+import Eyrie.Record (CommitRef, Record, application, calculated, refersTo)
 
 
 -- | 指定した点の権限。追記時には改めて権限を確かめる。
@@ -43,3 +46,8 @@ keyNameAt record ref = do
                 Right (key : keys)
                     | all (== key) keys -> Right (Just key)
                     | otherwise -> Left DifferentKeys
+
+
+-- | 一度だけ使える主体について、この記録を開く際に指定した選択。
+selectedUses :: Record s permission event state violation -> Map Principal CommitId
+selectedUses = chosen . ruling . application

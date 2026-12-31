@@ -5,6 +5,7 @@
 -}
 module Eyrie.Scope
     ( withRecord
+    , withRecordChoosing
     , Binding
     , bindRecord
     , Founder (..)
@@ -14,6 +15,10 @@ module Eyrie.Scope
 where
 
 import Data.ByteString (ByteString)
+import Data.Map.Strict (Map)
+import Data.Set (Set)
+
+import Data.Map.Strict qualified as Map
 
 import Eyrie.Application
 import Eyrie.Commit
@@ -24,6 +29,8 @@ import Eyrie.Name
 import Eyrie.Open
 import Eyrie.Record
 import Eyrie.Store
+
+import Eyrie.Judge qualified as Judge
 
 
 -- | 開くたびに使う規則、鍵の取得方法、保存先。開いた記録は保持しない。
@@ -54,6 +61,19 @@ withRecord
     -> (forall s. Done (Record s permission event state violation) -> IO a)
     -> IO (Either OpenFailure a)
 withRecord depth (Binding app keys at) act = openRecordTo depth app keys at >>= traverse act
+
+
+-- | 候補から選んだ使用だけを反映する。既に選択済みの規則を上書きしない。
+withRecordChoosing
+    :: (Eq violation, Ord permission)
+    => Depth
+    -> Binding permission event state violation
+    -> (Map Principal (Set CommitId) -> IO (Either err (Map Principal CommitId)))
+    -> (forall s. Done (Record s permission event state violation) -> IO a)
+    -> IO (Either (SelectionFailure err) a)
+withRecordChoosing depth (Binding app keys at) choose act
+    | not (Map.null (Judge.chosen (ruling app))) = pure (Left AlreadySelected)
+    | otherwise = openChoosing depth app keys at choose >>= traverse act
 
 
 -- | 空の場所に記録を作り、続けて使う。著者は、根の中のイベントの番号で指す。

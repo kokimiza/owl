@@ -20,6 +20,7 @@ import Eyrie hiding (evaluate)
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
+import Eyrie.Testing.Scenario (sampleId)
 import Passbooks (bookName, custodian, foundingFor, onDisk)
 
 import Eyrie.Access qualified as Access
@@ -64,6 +65,22 @@ spec = describe "FR-EYR-094 記録の取り違えを、型で防ぐ" do
         (foreign', _) <- onDisk emptyDisk \store -> creating store \done -> completed done \_ r -> pure (rootOf r)
         _ <- onDisk base \store -> opened' store \done -> completed done \_ r ->
             fmap refersTo (locate r foreign') `shouldBe` Nothing
+        pure ()
+
+    it "選択は提示された候補だけを受け付ける" do
+        (_, base) <- onDisk emptyDisk \store -> creating store (const (pure ()))
+        _ <- onDisk base \store -> do
+            let
+                binding = bindRecord passbook custodian store
+                choose candidates = do
+                    candidates `shouldBe` Map.empty
+                    pure
+                        ( Right (Map.singleton (Principal (sampleId 1) 0) (sampleId 2))
+                            :: Either String (Map.Map Principal CommitId)
+                        )
+            withRecordChoosing Whole binding choose (const (pure ())) >>= \case
+                Left (OutsideCandidates _ outside) -> Map.size outside `shouldBe` 1
+                _ -> expectationFailure "候補外の選択を受け付けた"
         pure ()
 
     it "別の記録の参照は、根拠にも、読む相手にも、範囲にもできない" do
