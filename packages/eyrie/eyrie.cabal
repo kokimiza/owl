@@ -24,6 +24,7 @@ library
     exposed-modules:
         Eyrie
         Eyrie.Definition
+        Eyrie.Sync
     build-depends:
         containers,
         eyrie:core,

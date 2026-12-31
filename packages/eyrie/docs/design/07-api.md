@@ -195,6 +195,10 @@ finishErasure :: Record … -> IO (Done (Record …))
 
 非同期例外は、そのまま伝える（FR-EYR-066）。
 
+### 鍵を取り込んだ後の再検査
+
+`Eyrie.Sync` の `afterDelivery got delivery` には、受信成功時の `Done (Received …)` と、端末に鍵を取り込んだ結果を渡す。鍵が増えなければ `NoKeysAdded` で `ReceivedOnly` を返す。`KeysAdded` なら保留を再検査する。`Rechecked received again` では両方の採否変更を確認し、`recordNow again` から続ける。`RecheckFailed received failure` の場合は受信済みの結果を確認してから復旧する。警告は発生順に `completed` で受け取る。
+
 ## 7.4 使う側から見た例
 
 ```haskell
