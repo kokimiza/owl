@@ -165,6 +165,8 @@ library testing
 
 test-suite eyrie-test
     import:             shared
+    if !os(windows)
+        build-depends: unix
     type:               exitcode-stdio-1.0
     hs-source-dirs:     test
     main-is:            Main.hs
