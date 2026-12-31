@@ -93,6 +93,7 @@ data Trouble
       CodeNotSealed String
     | NotAttached StoreFailure
     | NotOpened OpenFailure
+    | IncompleteRecord
     | -- | 値を読めない
       NotRead Misread
     | NotPlanned Unplanned

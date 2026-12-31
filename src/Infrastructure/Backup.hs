@@ -59,7 +59,7 @@ import Infrastructure.Crypto.KeyStore (KeySlot (SigningKey), KeyStore, readKey)
 import Infrastructure.IdGen (newIdSupply)
 import Infrastructure.Lineage.Chronicle (Chronicle (..))
 import Infrastructure.Membership (signingEpoch)
-import Infrastructure.OpenBook.Session.Lineage (lineageIn, recordFolder)
+import Infrastructure.OpenBook.Session.Lineage (recordFolder, verifiedLineageIn)
 import Infrastructure.Store.Identity (loadIdentity)
 import Infrastructure.Store.Layout
     ( StoreReason (..)
@@ -156,7 +156,7 @@ backupBook keys book peer dest now = guardedIO do
         -}
         lineageBackup temporary final = do
             locked <- withLock book peer do
-                opened <- lineageIn keys peer book False
+                opened <- verifiedLineageIn keys peer book
                 case opened of
                     Left e -> pure (Right (Left (BackupStore e)))
                     Right Nothing -> pure (Right (Left (NotABook book)))
@@ -172,7 +172,7 @@ backupBook keys book peer dest now = guardedIO do
                                         now
                                         (tipsOfChronicle chronicle)
                                         (length (transcript chronicle))
-                                again <- lineageIn keys peer book False
+                                again <- verifiedLineageIn keys peer book
                                 case again of
                                     Right (Just (_, reread, _))
                                         | tipsOfChronicle reread == catalogTips catalog

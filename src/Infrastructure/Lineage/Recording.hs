@@ -15,6 +15,7 @@ module Infrastructure.Lineage.Recording
     , Founding (..)
     , foundLineage
     , openLineage
+    , openLineageAt
     , recordAttachments
     , recordAttachmentsNamed
     , attachRecordAttachments
@@ -138,17 +139,24 @@ foundLineage org desk at founding = runExceptT do
 開いた後に、渡すと決まっているのに封筒がない相手の分を作る。封筒を置けなくても、帳簿は開ける。
 -}
 openLineage :: OrganizationId -> Desk -> Store -> IO (Either Trouble OpenLineage)
-openLineage org desk at = runExceptT do
+openLineage = openLineageAt Compared
+
+
+openLineageAt :: Depth -> OrganizationId -> Desk -> Store -> IO (Either Trouble OpenLineage)
+openLineageAt depth org desk at = runExceptT do
     attached <- toList . attachedOnes <$> withExceptT NotAttached (ExceptT (attachedTo at))
     _ <- withExceptT KeysUnavailable (ExceptT (takeDelivered desk attached))
     held <-
         withExceptT NotOpened . ExceptT $
             withRecord
-                Compared
+                depth
                 (bookApplication (deskBook desk) org Map.empty)
                 (custodyOf desk)
                 at
                 (pure . openedBook)
+    -- 通常は読める範囲を返すが、全検査では一部だけの状態を成功としない。
+    case held of
+        OpenLineage r _ -> when (depth == Whole && not (null (troubles r))) (throwError IncompleteRecord)
     liftIO (delivering desk at held >>= compared desk)
 
 

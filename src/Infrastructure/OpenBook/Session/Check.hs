@@ -32,7 +32,7 @@ import Domain.Shared.Check (CheckResult, CheckStatus (..), Finding (..), mkCheck
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.Lineage.Chronicle (Chronicle (..))
-import Infrastructure.OpenBook.Session.Lineage (lineageIn, pendingInLineage, recordFolder)
+import Infrastructure.OpenBook.Session.Lineage (pendingInLineage, recordFolder, verifiedLineageIn)
 import Infrastructure.Storage.Local (StorageError (..), storageIO, unlocatedOriginals)
 import Infrastructure.Store.Tx
     ( LoadReport (..)
@@ -127,7 +127,7 @@ checkBook keys peer now root = do
     if recorded then checkRecord else checkStored
     where
         checkRecord =
-            lineageIn keys peer root False >>= \case
+            verifiedLineageIn keys peer root >>= \case
                 Left err -> pure (Left err)
                 Right Nothing -> pure (Left (MissingIdentity (recordFolder root)))
                 Right (Just (held, chronicle, notices)) -> do

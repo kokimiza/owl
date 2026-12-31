@@ -8,6 +8,7 @@ module Infrastructure.OpenBook.Session.Lineage
     , sandboxRecordFolder
     , deskFor
     , lineageIn
+    , verifiedLineageIn
     , pendingInLineage
     , storeErrorOf
     , noticeChecks
@@ -51,7 +52,7 @@ import Infrastructure.Lineage.Recording
     , Trouble (..)
     , noticed
     , noticesOf
-    , openLineage
+    , openLineageAt
     , readBook
     , recordErasure
     )
@@ -144,7 +145,23 @@ lineageIn
     -> Bool
     -- ^ 今の保存に帳簿があるか。識別だけの半端な状態と、記録のない旧帳簿を分ける
     -> IO (Either StoreError (Maybe (OpenLineage, Chronicle, [Notice])))
-lineageIn keys peer root storedPresent = do
+lineageIn = lineageAt Eyrie.Compared
+
+
+-- | 検査・バックアップ・復元では端末の写しを読み書きしない。
+verifiedLineageIn
+    :: KeyStore -> UUID -> FilePath -> IO (Either StoreError (Maybe (OpenLineage, Chronicle, [Notice])))
+verifiedLineageIn keys peer root = lineageAt Eyrie.Whole keys peer root False
+
+
+lineageAt
+    :: Eyrie.Depth
+    -> KeyStore
+    -> UUID
+    -> FilePath
+    -> Bool
+    -> IO (Either StoreError (Maybe (OpenLineage, Chronicle, [Notice])))
+lineageAt depth keys peer root storedPresent = do
     identity <- loadIdentity root
     organization <- loadIdentityOrganization root
     present <- doesDirectoryExist (recordFolder root)
@@ -164,7 +181,7 @@ lineageIn keys peer root storedPresent = do
             let
                 desk = deskFor keys peer book
                 store = localStore (recordFolder root)
-            lineage <- openLineage org desk store
+            lineage <- openLineageAt depth org desk store
             case lineage of
                 Left trouble -> pure (Left (storeErrorOf root trouble))
                 Right held ->
@@ -231,6 +248,7 @@ storeErrorOf root = \case
     CodeNotSealed _ -> StoreFailed InvalidKeyMaterial
     NotAttached _ -> StoreFailed (ExternalReason "記録の付帯物を読み書きできません")
     NotOpened _ -> Unreadable (recordFolder root) "記録を開けません"
+    IncompleteRecord -> Unreadable (recordFolder root) "検証できない記録があります"
     NotRead _ -> Unreadable (recordFolder root) "記録を読めません"
     NotPlanned _ -> StoreFailed (ExternalReason "記録を組み立てられません")
     NotRecorded _ -> Stale [] []
